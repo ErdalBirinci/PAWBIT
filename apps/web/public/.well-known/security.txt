@@ -1,0 +1,7 @@
+Contact: mailto:erdalbirinci@gmail.com
+Expires: 2027-12-18T00:00:00.000Z
+Preferred-Languages: en, tr
+Canonical: /.well-known/security.txt
+Policy: /privacy
+Acknowledgments: /contact
+# PAWBIT security contact. Report vulnerabilities privately before public disclosure.

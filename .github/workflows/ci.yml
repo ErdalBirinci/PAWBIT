@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Typecheck, tests, build, audit, smoke and E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit and API tests
+        run: npm test
+
+      - name: Build web, server and extension
+        run: npm run build
+
+      - name: Dependency audit
+        run: npm audit --audit-level=low
+
+      - name: Extension service-worker smoke test
+        run: |
+          set -euo pipefail
+          DB_PATH="$RUNNER_TEMP/pawbit-smoke.db"
+          NODE_ENV=development PORT=8795 DB_PATH="$DB_PATH" APP_URL=http://127.0.0.1:8795 EMAIL_MODE=console \
+            node apps/server/dist/server.mjs > "$RUNNER_TEMP/smoke-server.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8795/api/health >/dev/null; then break; fi
+            sleep 0.25
+          done
+          PAWBIT_SMOKE_API=http://127.0.0.1:8795 PAWBIT_SMOKE_DB="$DB_PATH" \
+            node apps/extension/scripts/smoke-background.mjs
+          if grep -q 'token=' "$RUNNER_TEMP/smoke-server.log"; then
+            echo "Token value found in server log" >&2
+            exit 1
+          fi
+
+      - name: Install Playwright Chromium (Linux)
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E, mobile and accessibility tests
+        run: npm run test:e2e

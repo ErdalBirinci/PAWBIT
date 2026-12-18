@@ -1,0 +1,44 @@
+{
+  "name": "pawbit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PAWBIT – The Living Virtual Pet Universe",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c magenta,cyan \"npm run dev -w @pawbit/server\" \"npm run dev -w @pawbit/web\"",
+    "dev:server": "npm run dev -w @pawbit/server",
+    "dev:web": "npm run dev -w @pawbit/web",
+    "build": "npm run build -w @pawbit/web && npm run build -w @pawbit/server && npm run build -w @pawbit/extension",
+    "build:web": "npm run build -w @pawbit/web",
+    "build:server": "npm run build -w @pawbit/server",
+    "build:extension": "npm run build -w @pawbit/extension",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "backup": "node scripts/backup-db.mjs",
+    "healthcheck": "node scripts/healthcheck.mjs",
+    "verify:live": "tsx scripts/verify-live.ts",
+    "package:extension:store": "npm run package:store -w @pawbit/extension",
+    "start": "npm run start -w @pawbit/server",
+    "icons": "npm run icons -w @pawbit/extension",
+    "db:migrate": "npm run migrate -w @pawbit/server"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@electric-sql/pglite": "^0.6.3",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.0.0",
+    "concurrently": "^9.1.2",
+    "tsx": "^4.20.3",
+    "typescript": "^5.9.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

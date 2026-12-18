@@ -1,0 +1,130 @@
+@import '../lib/theme.css';
+
+.options-body {
+  min-height: 100vh;
+  background:
+    radial-gradient(700px 340px at 12% -8%, rgba(139, 108, 255, 0.32), transparent 62%),
+    radial-gradient(520px 300px at 96% 0%, rgba(255, 143, 184, 0.2), transparent 60%),
+    var(--bg);
+  padding: 22px 14px 40px;
+}
+
+.options-root {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.options-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.options-title {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .options-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.opt-card {
+  background: linear-gradient(160deg, var(--surface-2), var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.opt-card h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.opt-card p {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.opt-row {
+  display: grid;
+  grid-template-columns: 1fr 170px;
+  gap: 10px;
+  align-items: center;
+}
+@media (max-width: 520px) {
+  .opt-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.perm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.perm-item {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 8px;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+}
+@media (max-width: 560px) {
+  .perm-item {
+    grid-template-columns: 1fr;
+  }
+}
+.perm-item code {
+  font-family: 'Courier New', monospace;
+  font-size: 11.5px;
+  color: var(--lav);
+  font-weight: 700;
+}
+.perm-item span {
+  color: var(--muted);
+}
+
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.range-row input[type='range'] {
+  flex: 1;
+  accent-color: var(--primary);
+}
+
+.save-bar {
+  position: sticky;
+  bottom: 10px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(31, 24, 72, 0.94);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  flex-wrap: wrap;
+}
