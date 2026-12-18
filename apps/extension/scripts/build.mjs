@@ -5,6 +5,7 @@ import { build, context } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, copyFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateHttpsOrigin } from './origins.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(root, '..', '..');
@@ -14,27 +15,6 @@ const watch = args.has('--watch');
 const minify = !args.has('--no-minify');
 
 const engineEntry = join(repoRoot, 'packages', 'engine', 'src', 'index.ts');
-
-function validateHttpsOrigin(raw, label) {
-  const value = String(raw || '').trim();
-  if (!value) throw new Error(`${label} is required for a store build.`);
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error(`${label} must be a valid URL origin, for example https://api.example.com.`);
-  }
-  if (url.protocol !== 'https:') throw new Error(`${label} must use https:// for a store build.`);
-  if (url.username || url.password) throw new Error(`${label} must not contain a username or password.`);
-  if (url.pathname !== '/' && url.pathname !== '') throw new Error(`${label} must be an origin without a path.`);
-  if (url.search || url.hash) throw new Error(`${label} must not contain a query string or fragment.`);
-  const host = url.hostname.toLowerCase();
-  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1') {
-    throw new Error(`${label} must not be localhost for a store build.`);
-  }
-  if (host.includes('*')) throw new Error(`${label} must not contain wildcards.`);
-  return url.origin;
-}
 
 const storeApiRaw = process.env.PAWBIT_STORE_API_ORIGIN;
 const storeApiOrigin = storeApiRaw !== undefined && String(storeApiRaw).trim() !== ''

@@ -46,16 +46,10 @@ function argValue(name: string): string | undefined {
 }
 
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  return fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
 }
 
-async function stripeErrorDetail(res: Response, env: Env): Promise<string> {
+async function apiErrorDetail(res: Response, env: Env): Promise<string> {
   try {
     const body = (await res.json()) as { error?: { message?: string; code?: string; type?: string } };
     const msg = body.error?.message || body.error?.code || body.error?.type || '';
@@ -114,7 +108,7 @@ async function checkStripe(env: Env): Promise<CheckResult> {
       12_000,
     );
     if (!accountRes.ok) {
-      return { service, status: 'FAIL', detail: `account check failed (${await stripeErrorDetail(accountRes, env)})` };
+      return { service, status: 'FAIL', detail: `account check failed (${await apiErrorDetail(accountRes, env)})` };
     }
     const account = (await accountRes.json().catch(() => ({}))) as { id?: string };
     const accountNote = account.id ? `account ${String(account.id).slice(0, 32)}` : 'account reachable';
@@ -127,7 +121,7 @@ async function checkStripe(env: Env): Promise<CheckResult> {
       12_000,
     );
     if (!priceRes.ok) {
-      return { service, status: 'FAIL', detail: `price check failed (${await stripeErrorDetail(priceRes, env)})` };
+      return { service, status: 'FAIL', detail: `price check failed (${await apiErrorDetail(priceRes, env)})` };
     }
     const price = (await priceRes.json().catch(() => ({}))) as { id?: string; active?: boolean; currency?: string; unit_amount?: number };
     return {
@@ -166,15 +160,7 @@ async function checkAi(env: Env): Promise<CheckResult> {
       timeoutMs,
     );
     if (!res.ok) {
-      let detail = `HTTP ${res.status}`;
-      try {
-        const body = (await res.json()) as { error?: { message?: string; code?: string } };
-        const msg = body.error?.message || body.error?.code || '';
-        if (msg) detail += `: ${redact(msg, env)}`;
-      } catch {
-        /* keep status only */
-      }
-      return { service, status: 'FAIL', detail };
+      return { service, status: 'FAIL', detail: await apiErrorDetail(res, env) };
     }
     const data = (await res.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; model?: string };
     const reply = data.choices?.[0]?.message?.content?.trim() || '';

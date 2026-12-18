@@ -32,10 +32,5 @@ export default defineConfig({
     timeout: 60_000,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: {
-      ...process.env,
-      PAWBIT_E2E_PORT: String(PORT),
-      PAWBIT_E2E_DB: E2E_DB,
-    },
   },
 });

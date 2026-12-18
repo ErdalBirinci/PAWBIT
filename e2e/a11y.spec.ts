@@ -3,9 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { registerViaUI } from './helpers';
 
 interface A11ySummary {
-  url: string;
   serious: { id: string; impact: string; help: string; nodes: number; targets: string[] }[];
-  colorContrast: { nodes: number; targets: string[] } | null;
 }
 
 async function audit(page: Page): Promise<A11ySummary> {
@@ -21,17 +19,7 @@ async function audit(page: Page): Promise<A11ySummary> {
       nodes: v.nodes.length,
       targets: v.nodes.slice(0, 5).map((n) => n.target.join(' ')),
     }));
-  const contrast = results.violations.find((v) => v.id === 'color-contrast');
-  return {
-    url: new URL(page.url()).pathname,
-    serious,
-    colorContrast: contrast
-      ? {
-          nodes: contrast.nodes.length,
-          targets: contrast.nodes.slice(0, 8).map((n) => n.target.join(' ')),
-        }
-      : null,
-  };
+  return { serious };
 }
 
 test('public pages have no serious or critical axe violations', async ({ page }) => {
@@ -43,8 +31,7 @@ test('public pages have no serious or critical axe violations', async ({ page })
     ['/privacy', 'Privacy Policy'],
   ] as const) {
     await page.goto(pathName);
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-    if (pathName !== '/') await expect(page.getByRole('heading', { level: 1, name: heading }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: heading }).first()).toBeVisible();
     await page.waitForTimeout(300);
     summaries.push(await audit(page));
   }
@@ -84,7 +71,6 @@ test('no horizontal overflow at 375px and 768px widths', async ({ page }) => {
     { width: 375, height: 768 },
     { width: 768, height: 1024 },
   ]) {
-    await page.setViewportSize(viewport);
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
     await checkPages(['/', '/login', '/register', '/privacy'], viewport);

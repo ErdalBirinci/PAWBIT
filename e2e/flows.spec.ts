@@ -43,23 +43,24 @@ test('register, verify e-mail, adopt a companion and give water', async ({ page 
   );
   db.close();
 
+  const waitForPetAction = () =>
+    page.waitForResponse(
+      (r) => r.request().method() === 'POST' && /\/api\/pets\/[^/]+\/actions$/.test(new URL(r.url()).pathname),
+    );
+
   await page.reload();
   const water = page.getByRole('button', { name: 'Water', exact: true });
   const wake = page.getByRole('button', { name: 'Wake up', exact: true });
   await expect(water.or(wake)).toBeVisible({ timeout: 15_000 });
 
   if (await wake.isVisible()) {
-    const wakeResponse = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && /\/api\/pets\/[^/]+\/actions$/.test(new URL(r.url()).pathname),
-    );
+    const wakeResponse = waitForPetAction();
     await wake.click();
     expect((await wakeResponse).status()).toBe(200);
     await expect(water).toBeVisible();
   }
 
-  const actionResponse = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && /\/api\/pets\/[^/]+\/actions$/.test(new URL(r.url()).pathname),
-  );
+  const actionResponse = waitForPetAction();
   await water.click();
   const response = await actionResponse;
   expect(response.status()).toBe(200);

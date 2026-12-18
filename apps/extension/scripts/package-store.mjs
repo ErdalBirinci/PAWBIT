@@ -1,36 +1,16 @@
 // Builds a Chrome Web Store package for a production API origin and zips it.
 // Usage: PAWBIT_STORE_API_ORIGIN=https://api.example.com [PAWBIT_STORE_APP_ORIGIN=https://app.example.com] node scripts/package-store.mjs
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateHttpsOrigin } from './origins.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
 const releaseDir = join(root, 'release');
-
-function validateHttpsOrigin(raw, label) {
-  const value = String(raw || '').trim();
-  if (!value) throw new Error(`${label} is required. Example: PAWBIT_STORE_API_ORIGIN=https://api.example.com npm run package:store`);
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error(`${label} must be a valid URL origin, for example https://api.example.com.`);
-  }
-  if (url.protocol !== 'https:') throw new Error(`${label} must use https://.`);
-  if (url.username || url.password) throw new Error(`${label} must not contain a username or password.`);
-  if (url.pathname !== '/' && url.pathname !== '') throw new Error(`${label} must be an origin without a path.`);
-  if (url.search || url.hash) throw new Error(`${label} must not contain a query string or fragment.`);
-  const host = url.hostname.toLowerCase();
-  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1') {
-    throw new Error(`${label} must not be localhost.`);
-  }
-  if (host.includes('*')) throw new Error(`${label} must not contain wildcards.`);
-  return url.origin;
-}
 
 let apiOrigin;
 let appOrigin;
@@ -67,11 +47,6 @@ const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 const hosts = Array.isArray(manifest.host_permissions) ? manifest.host_permissions : [];
 if (hosts.length !== 1 || hosts[0] !== `${apiOrigin}/*`) {
   errors.push(`host_permissions must contain only ${apiOrigin}/* (found: ${JSON.stringify(hosts)})`);
-}
-for (const h of hosts) {
-  if (typeof h !== 'string' || /localhost|127\.0\.0\.1|\[::1\]|<all_urls>|(^|\/\/)\*/.test(h) || !h.startsWith('https://')) {
-    errors.push(`host_permissions contains a non-store pattern: ${String(h)}`);
-  }
 }
 if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(String(manifest.version || ''))) {
   errors.push(`manifest version is not valid for the release file name: ${String(manifest.version)}`);
@@ -111,8 +86,6 @@ for (const full of files) {
   const bytes = readFileSync(full);
   if (bytes.length === 0) errors.push(`empty file in dist: ${rel}`);
 }
-if (manifest.host_permissions === undefined) errors.push('manifest has no host_permissions');
-
 if (errors.length > 0) {
   console.error('Store packaging failed. Validation errors:');
   for (const e of errors) console.error(` - ${e}`);
@@ -197,7 +170,6 @@ const tmpZipPath = `${zipPath}.tmp-${process.pid}`;
 try {
   writeFileSync(tmpZipPath, Buffer.concat([...localParts, ...centralParts, eocd]));
   // Atomic replace on the same volume.
-  const { renameSync } = await import('node:fs');
   renameSync(tmpZipPath, zipPath);
 } catch (err) {
   try {
