@@ -5,7 +5,7 @@ _12 companions. Infinite personalities. One browser full of life._
 
 PAWBIT is a living virtual pet universe for the browser: twelve original pixel-art companions with distinct personalities, a real Tamagotchi-style care simulation that keeps running while the browser is closed, ten playable mini-games, evolution with branches, AI conversations with reviewable long-term memory, a customisable habitat, a social layer, a free/premium membership architecture, a React web app and a Manifest V3 Chrome extension.
 
-> Honest status: the engine, API server, web app, admin panel and Chrome extension build are complete. Automated checks pass on 2026-12-18 (typecheck, 97 Vitest tests, production builds, 9 Playwright E2E tests with axe accessibility and mobile-overflow checks, extension smoke 35/35, `npm audit` 0). The extension was walked through in Chrome 159, and Supabase migrations/RLS pass embedded-PostgreSQL tests. Still unverified or needing credentials/accounts you supply: live SMTP delivery, live Stripe checkout, real AI provider calls, a live Postgres/Supabase server, and Chrome Web Store submission; without them the app shows clearly labelled unavailable states or labelled fallbacks. See [`docs/STATUS.md`](docs/STATUS.md) for exactly what is verified, what is partial and what is not built.
+> Honest status: the engine, API server, web app, admin panel and Chrome extension build are complete. Automated checks pass on 2026-12-18 (typecheck, 97 Vitest tests, production builds, 9 Playwright E2E tests with axe accessibility and mobile-overflow checks, extension smoke 35/35, `npm audit` 0). A pixel-warm visual refresh now covers the web app and extension, with desktop visual passes and a store-asset generator. The extension was walked through in Chrome 159, and Supabase migrations/RLS pass embedded-PostgreSQL tests. Still unverified or needing credentials/accounts you supply: live SMTP delivery, live Stripe checkout, real AI provider calls, a live Postgres/Supabase server, and Chrome Web Store submission; without them the app shows clearly labelled unavailable states or labelled fallbacks. See [`docs/STATUS.md`](docs/STATUS.md) for exactly what is verified, what is partial and what is not built.
 
 ## Features
 
@@ -30,8 +30,15 @@ PAWBIT is a living virtual pet universe for the browser: twelve original pixel-a
 - Admin API with role checks and audit log; privacy-conscious allow-listed analytics; GDPR export/delete.
 
 **Clients**
-- `apps/web`: React 19 + Vite 7 + Tailwind CSS v4 web app — landing page, auth, adoption ceremony, dashboard, pet play, care, arcade, shops, inventory, quests/achievements, chat, diary, habitat, social, membership, settings, admin; dark and light themes; core UI localised in English, Finnish, Turkish, German, French and Spanish.
+- `apps/web`: React 19 + Vite 7 + Tailwind CSS v4 web app — landing page, auth, adoption ceremony, dashboard, pet play, care, arcade, shops, inventory, quests/achievements, sticker album (`/album`), postcard studio, chat, diary, habitat, social, membership, settings, admin; dark and light themes; core UI localised in English, Finnish, Turkish, German, French and Spanish.
 - `apps/extension`: Chrome Manifest V3 extension — toolbar popup, side panel, service worker (alarms, notifications, sync) and an opt-in floating companion content script with per-site exclusions, size/opacity/animation controls.
+
+**Pixel-warm visual refresh (2026-12-18)**
+- Shared original pixel icon set (`packages/engine/src/art/uiGlyphs.ts`) used by web and extension, with pixel borders, hard shadows, segmented stat bars and seasonal day/night rooms.
+- Interactive landing hero scene (choose Fixo, Mochi or Lumi; water, feed or play; day/night toggle; care bond) and an adoption nursery scene with a 3-step progress flow and an in-room "First moments" tour.
+- Care feedback particles and floating gain chips, a `/album` sticker book (companions, growth stages, achievements, room/outfit collectibles and arcade badges) and a postcard studio on Friends (live preview, seasonal frame, 1200×800 PNG download, share to feed).
+- Refreshed extension popup, side panel, options and overlay styling: large companion room, quick-care buttons, bottom tab bar, pixel icons and care bursts.
+- Store visual asset generator: `npm run store:assets` writes five 1280×800 slides plus 440×280 and 1400×560 promo tiles to `apps/extension/release/store/`; the default slides are branded promo frames, not raw extension captures (use `--capture` with real screenshots before store submission).
 
 ## Tech stack
 
@@ -128,6 +135,7 @@ Copy `.env.example` to `.env`. Key variables (full comments in the file):
 | `npm run healthcheck` | Probe `/api/health` (`PAWBIT_HEALTH_URL`) for uptime monitors/cron. |
 | `npm run verify:live` | Optional live checks for configured SMTP (`-- --to=...`), Stripe and AI services; prints PASS/SKIP/FAIL without secrets. |
 | `npm run package:extension:store` | Build Chrome Web Store zip with `PAWBIT_STORE_API_ORIGIN=https://api.example.com`. |
+| `npm run store:assets` | Generate store visual assets (5×1280×800 slides, 440×280 and 1400×560 promo tiles) into `apps/extension/release/store/`; see [`docs/CHROME_WEB_STORE_RELEASE.md`](docs/CHROME_WEB_STORE_RELEASE.md) for `--capture`.
 | `npm run db:migrate` | Apply SQL migrations to `DB_PATH`. |
 | `npm start` | Start the API server. |
 | `npm run icons` | Generate extension icons (see `apps/extension/scripts/gen-icons.mjs` and `docs/STATUS.md`). |
@@ -144,7 +152,9 @@ npx vitest run
 - `apps/server/tests/smtp.test.ts` — 3 tests against a local fake SMTP server (AUTH LOGIN, envelope, dot-stuffing, rejection errors).
 - `apps/server/tests/postgres-schema.test.ts` — 2 tests against embedded PostgreSQL (PGlite): all Supabase migrations apply, RLS is enabled on every application table, owner-only access and default-deny writes hold.
 
-Also: `npm run test:e2e` (9/9 Playwright critical flows in Chrome/Chromium + axe checks on 5 pages + 375/768 px overflow checks) and the extension service-worker smoke test (35/35). Observed result on 2026-12-18: **5 test files passed, 97 tests passed**; `npm audit` reported 0 vulnerabilities.
+Also: `npm run test:e2e` (9/9 Playwright critical flows in Chrome/Chromium + axe checks on 5 pages + 375/768 px overflow checks), the extension service-worker smoke test (35/35) and `npm audit` 0 vulnerabilities. Observed on 2026-12-18 after the fresh-eyes simplification pass: typecheck and build passed, **5 test files / 97 tests passed**, and the focused E2E subset (public-page axe, 375/768 px overflow, landing load, register → verify → adopt → water) passed 4/4.
+
+**Visual verification (2026-12-18)** — A desktop visual pass in headless Chrome checked 11 web captures (landing at 1280 px and 375 px, care reaction, adopt steps 2–3, first-moments onboarding, room feedback, room, sticker album, postcard studio and the downloaded postcard) with no page errors; the downloaded postcard PNG was 1200×800 (234,511 bytes). A real unpacked-extension pass in headless Chromium with a temporary API checked the popup (egg and hatched baby), water-care feedback, side panel Home/Chat/Bag/Quests/Settings and options page with no page errors. The latest pass did not re-check the floating page overlay; manual checks on small screens, touch, light/dark themes and screen readers remain.
 
 ## Development notes
 
@@ -175,7 +185,7 @@ Also: `npm run test:e2e` (9/9 Playwright critical flows in Chrome/Chromium + axe
 | Real-time multiplayer mini-games | Not built. Social features are asynchronous (visits, gifts, feed). |
 | Public chat / DMs / blocking | Not built by design; social is friends-only with reports. |
 | Full localization | Core UI, landing headings, auth and common controls are in 6 languages; long-form app panels remain English. |
-| Chrome Web Store submission | The extension was walked through in Chrome 159 and store packaging is scripted (`npm run package:extension:store`), but the real production-origin zip, screenshots, listing and submission are not done. |
+| Chrome Web Store submission | The extension was walked through in Chrome 159; store packaging (`npm run package:extension:store`) and visual assets (`npm run store:assets`, five 1280×800 slides + two promo tiles) are scripted and were verified. The default slides are promo frames, not raw captures; the real production-origin zip, real screenshot captures with `--capture`, listing and submission are still manual. |
 
 ## License and attribution
 
