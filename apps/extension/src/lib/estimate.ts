@@ -10,6 +10,7 @@ import {
   simulate,
   type CareContext,
   type CoreStats,
+  type PetAnimation,
   type PetMood,
   type PetState,
   type Stage,
@@ -32,7 +33,9 @@ export function contextNow(tz?: string, growthSpeed = 1): CareContext {
 /** Estimate the pet's current state at this moment using persisted timestamps. */
 export function estimatePet(pet: PetClient, tz?: string, growthSpeed = 1): PetState {
   try {
-    return simulate(pet as PetState, contextNow(tz, growthSpeed));
+    const next = simulate(pet as PetState, contextNow(tz, growthSpeed));
+    // Keep the cached presentation mood in step with the simulated stage/stats (e.g. right after hatching).
+    return { ...next, mood: getMoodSafe(next) } as PetState;
   } catch {
     return pet as PetState;
   }
@@ -89,6 +92,28 @@ function requireMood(pet: PetState): PetMood {
   } catch {
     return 'neutral';
   }
+}
+
+const CARE_ANIMATIONS: Record<string, PetAnimation> = {
+  feed: 'eat',
+  water: 'happy',
+  bathe: 'happy',
+  brush: 'happy',
+  'clean-room': 'happy',
+  medicine: 'happy',
+  pet: 'love',
+  hug: 'love',
+  comfort: 'love',
+  reward: 'happy',
+  play: 'play',
+  train: 'happy',
+  hatch: 'happy',
+  wake: 'idle',
+};
+
+/** Animation shown right after a care action succeeds in the popup and side panel. */
+export function careAnimation(action: string): PetAnimation {
+  return action === 'sleep' ? 'sleep' : CARE_ANIMATIONS[action] || 'happy';
 }
 
 export function petAnimation(pet: PetState | null): 'idle' | 'happy' | 'sad' | 'sick' | 'sleep' {

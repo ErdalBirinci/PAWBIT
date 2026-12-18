@@ -1,17 +1,18 @@
 import { NavLink } from 'react-router-dom';
-import { Activity, BookOpenText, HeartPulse, Home, MessageCircle, Mic, Moon, PawPrint, Sparkles, Utensils } from 'lucide-react';
+import type { UIGlyphName } from '@pawbit/engine';
+import { PixelGlyph } from './PixelGlyph';
 
-export const PET_TABS = [
-  { slug: '', label: 'Play', icon: PawPrint, end: true },
-  { slug: 'status', label: 'Status', icon: Activity },
-  { slug: 'feed', label: 'Feeding', icon: Utensils },
-  { slug: 'health', label: 'Health', icon: HeartPulse },
-  { slug: 'sleep', label: 'Sleep', icon: Moon },
-  { slug: 'habitat', label: 'Habitat', icon: Home },
-  { slug: 'chat', label: 'AI Chat', icon: MessageCircle },
-  { slug: 'voice', label: 'Voice', icon: Mic },
-  { slug: 'diary', label: 'Diary', icon: BookOpenText },
-  { slug: 'evolution', label: 'Evolution', icon: Sparkles },
+export const PET_TABS: { slug: string; label: string; icon: UIGlyphName; end?: boolean }[] = [
+  { slug: '', label: 'Play', icon: 'paw', end: true },
+  { slug: 'status', label: 'Status', icon: 'star' },
+  { slug: 'feed', label: 'Feeding', icon: 'food' },
+  { slug: 'health', label: 'Health', icon: 'health' },
+  { slug: 'sleep', label: 'Sleep', icon: 'moon' },
+  { slug: 'habitat', label: 'Habitat', icon: 'room' },
+  { slug: 'chat', label: 'AI Chat', icon: 'chat' },
+  { slug: 'voice', label: 'Voice', icon: 'sparkles' },
+  { slug: 'diary', label: 'Diary', icon: 'diary' },
+  { slug: 'evolution', label: 'Evolution', icon: 'evolve' },
 ];
 
 export function PetSubNav({ petId, className = '' }: { petId: string; className?: string }) {
@@ -24,7 +25,7 @@ export function PetSubNav({ petId, className = '' }: { petId: string; className?
           end={tab.end}
           className={({ isActive }) => `pw-tab ${isActive ? 'pw-tab-active' : ''}`}
         >
-          <tab.icon size={15} />
+          <PixelGlyph name={tab.icon} size={16} />
           {tab.label}
         </NavLink>
       ))}

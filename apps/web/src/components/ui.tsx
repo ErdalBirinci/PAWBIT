@@ -171,7 +171,7 @@ export function StatBar({
           {max === 100 ? '' : `/${max}`}
         </span>
       </div>
-      <div className="pw-bar" style={{ height: compact ? 7 : 10 }} role="progressbar" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={max}>
+      <div className="pw-bar" style={{ height: compact ? 9 : 13 }} role="progressbar" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={max}>
         <div className="pw-bar-fill" style={{ width: `${pct}%`, ['--bar-color' as any]: color }} />
       </div>
       {hint && <p className="text-[11px] pw-faint mt-1">{hint}</p>}

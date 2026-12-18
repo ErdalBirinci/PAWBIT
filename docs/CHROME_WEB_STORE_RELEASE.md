@@ -1,6 +1,6 @@
 # PAWBIT – Chrome Web Store Release Guide
 
-Status: preparation guide. The unpacked `apps/extension/dist` build was walked through in Chrome 159 on 2026-12-18 (popup, side panel, options, opt-in overlay, notifications, Chrome restart — see `apps/extension/README.md`). Store packaging is automated with `npm run package:store -w @pawbit/extension`; the flow was verified with a dummy HTTPS origin (test zip deleted). Still manual: the real production API/website origins, a live production API test, 1280×800 screenshots, the Chrome Web Store developer account, listing/privacy form and submission. Nothing has been submitted to the Chrome Web Store.
+Status: preparation guide. The unpacked `apps/extension/dist` build was walked through in Chrome 159 on 2026-12-18 (popup, side panel, options, opt-in overlay, notifications, Chrome restart — see `apps/extension/README.md`). Store packaging is automated with `npm run package:store -w @pawbit/extension`; the flow was verified with a dummy HTTPS origin (test zip deleted). Branded visual assets are generated with `node scripts/store-assets.mjs` (or `npm run store:assets`, see section 1a); the default slides are promo/layout frames built from real PAWBIT art, not raw extension captures, so frame real captures with `--capture` before submitting listing screenshots. Still manual: the real production API/website origins, a live production API test, real 1280×800 extension captures, the Chrome Web Store developer account, listing/privacy form and submission. Nothing has been submitted to the Chrome Web Store.
 
 ## 1. Build the package
 
@@ -40,6 +40,41 @@ Checklist before uploading:
 
 Do not upload a zip built with a placeholder origin. Run the command again with the real production API origin, then keep the resulting zip from `apps/extension/release/`.
 
+## 1a. Store visual assets
+
+`scripts/store-assets.mjs` renders the PAWBIT store visual system with Playwright, using only local files (no network calls): embedded `@fontsource` fonts, the real icon and pixel-art contact sheet. It writes into `apps/extension/release/store/` (already ignored by `apps/extension/release/.gitignore`).
+
+```bash
+# Default set: five 1280×800 branded slides + small promo tile + marquee tile
+npm run store:assets                 # or: node scripts/store-assets.mjs
+
+# Frame a real extension screenshot inside the same 1280×800 template
+node scripts/store-assets.mjs --capture path/to/real-capture.png \
+  --title "Care from the side panel" \
+  --subtitle "Feed, water and play with your companion beside any tab." \
+  --out screenshot-2-care.png
+```
+
+Default outputs (exact sizes are checked by the script):
+
+| File | Size | Purpose |
+| --- | --- | --- |
+| `screenshot-1-companion.png` | 1280×800 | Companion showcase (Fixo, Mochi, Byte) |
+| `screenshot-2-care-side-panel.png` | 1280×800 | Care stats and quick actions board |
+| `screenshot-3-floating-friend.png` | 1280×800 | Optional floating companion illustration |
+| `screenshot-4-chat-quests-games.png` | 1280×800 | Chat, quests, mini-games and evolution features |
+| `screenshot-5-sync-devices.png` | 1280×800 | Side panel / web app sync illustration |
+| `promo-small-440x280.png` | 440×280 | Small promo tile |
+| `promo-marquee-1400x560.png` | 1400×560 | Marquee promo tile |
+
+**Important — real captures before submission:** the five default 1280×800 slides are branded promo/layout frames. They use real PAWBIT pixel art and accurate feature copy, but they are **not** raw screenshots of the extension UI. The Chrome Web Store listing needs screenshots that show the real extension (popup, side panel, floating companion, options, sign-in). Capture those in Chrome 159 or later, check that no personal data is visible, then run the script with `--capture <png> --title "..." [--subtitle "..."] [--out name.png]` for each capture; that writes a 1280×800 slide with the same frame, background, typography and PAWBIT branding. Use the default slides as promo art or as visual references, not as proof of UI.
+
+Notes:
+
+- No environment variables are needed. On Windows the script uses installed Chrome (`channel: 'chrome'`); on Linux it uses Playwright's bundled Chromium (run `npx playwright install --with-deps chromium` once). If no browser is available it exits nonzero with a clear message.
+- PNGs are temporary build outputs: delete or keep `apps/extension/release/store/` locally as needed; it stays out of git. The script writes no temp files and removes partial outputs on failure.
+- `--out` is a file name only (written inside `apps/extension/release/store/`, must end in `.png`).
+
 ## 2. Store listing copy
 
 - **Name:** PAWBIT – A Little Friend
@@ -63,14 +98,14 @@ Do not upload a zip built with a placeholder origin. Run the command again with 
   >
   > PAWBIT requires a PAWBIT account and a connection to your PAWBIT server for cloud sync.
 
-- **Screenshots to capture manually (1280×800 PNG/JPEG, up to 5):**
+- **Screenshots to capture manually in Chrome, then frame with `--capture` (1280×800 PNG, up to 5):**
   1. Popup with a pet and full stat bars.
   2. Side panel with care actions and chat.
   3. Floating companion on a neutral page.
   4. Options/settings: excluded sites, size, opacity, notification toggles.
   5. Sign-in / account connection screen.
-- **Small promo tile:** 440×280. **Marquee promo tile (optional):** 1400×560. Generate from the same art direction (deep navy/purple, lavender/pink, pixel pet).
-- **Store icon:** 128×128 PNG.
+- **Promo tiles:** `promo-small-440x280.png` and `promo-marquee-1400x560.png` generated by `node scripts/store-assets.mjs`.
+- **Store icon:** 128×128 PNG (`apps/extension/assets/icons/icon128.png`).
 
 ## 3. Permission justifications (for the privacy practices form)
 

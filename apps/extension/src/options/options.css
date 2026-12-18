@@ -1,5 +1,10 @@
 @import '../lib/theme.css';
 
+html,
+body {
+  min-height: 100%;
+}
+
 .options-body {
   min-height: 100vh;
   background:
@@ -43,10 +48,10 @@
 
 .opt-card {
   background: linear-gradient(160deg, var(--surface-2), var(--surface));
-  border: 1px solid var(--border);
-  border-radius: 18px;
+  border: 2px solid var(--border-strong);
+  border-radius: 14px;
   padding: 16px;
-  box-shadow: var(--shadow);
+  box-shadow: 4px 4px 0 var(--pixel-shadow);
   display: flex;
   flex-direction: column;
   gap: 11px;
@@ -83,9 +88,10 @@
   gap: 8px;
   font-size: 12px;
   padding: 6px 8px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.035);
-  border: 1px solid var(--border);
+  border: 2px solid var(--border);
+  box-shadow: 2px 2px 0 rgba(8, 6, 20, 0.35);
 }
 @media (max-width: 560px) {
   .perm-item {
@@ -121,10 +127,9 @@
   justify-content: space-between;
   gap: 10px;
   padding: 10px 14px;
-  border-radius: 16px;
-  background: rgba(31, 24, 72, 0.94);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  background: rgba(31, 24, 72, 0.96);
+  border: 2px solid var(--border-strong);
+  box-shadow: 4px 4px 0 var(--pixel-shadow);
   flex-wrap: wrap;
 }

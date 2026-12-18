@@ -3,26 +3,19 @@ import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 
 import {
   ArrowLeft,
   ArrowRight,
-  Brush,
   Check,
   Droplets,
-  Dumbbell,
   Gamepad2,
-  Hand,
-  HandHeart,
   Heart,
   MessageCircle,
   Moon,
-  PartyPopper,
-  Pill as PillIcon,
   Send,
   ShowerHead,
   Sparkles,
   Star,
-  Sunrise,
   Utensils,
 } from 'lucide-react';
-import { FOODS, getCharacter, getWarnings, type PetAnimation } from '@pawbit/engine';
+import { FOODS, getCharacter, getWarnings, type PetAnimation, type UIGlyphName } from '@pawbit/engine';
 import { api, errorMessage } from '../lib/api';
 import { useApp } from '../lib/store';
 import { usePet } from '../lib/usePet';
@@ -30,6 +23,8 @@ import { PetSubNav } from '../components/PetSubNav';
 import { HabitatRoom } from '../components/HabitatRoom';
 import { PetCanvas } from '../components/PetCanvas';
 import { PixelIcon } from '../components/PixelIcon';
+import { PixelGlyph } from '../components/PixelGlyph';
+import { CareFx, careGainLabels, type CareBurst } from '../components/CareFx';
 import { Confetti, ErrorBox, Modal, PageHeader, PageLoader, Pill, ProgressRing, Spinner, StatBar } from '../components/ui';
 import { MOOD_LABEL, petMoodKey } from '../components/PetCard';
 
@@ -58,13 +53,34 @@ const WARNING_TEXT: Record<string, string> = {
   health: 'is not feeling well',
 };
 
-const ONBOARD_STEPS = [
-  { title: 'Welcome to your companion’s room', text: 'Everything you see is real game state saved on the server. Your friend keeps living while you are away — needs change over time using saved timestamps.' },
-  { title: 'Care for your friend', text: 'Use the care buttons under the room: feed, give water, bathe, brush, clean the room, play together, train, hug and more. Essential care is always free.' },
-  { title: 'Read the signals', text: 'The bars on the right show hunger, thirst, happiness, energy, health, hygiene, friendship, intelligence and discipline. Low needs create gentle warnings — never death.' },
-  { title: 'Play, earn and grow', text: 'Ten mini-games in the arcade earn coins and XP. Daily quests and achievements give extra rewards. Care, play and learning shape how your companion evolves.' },
-  { title: 'Chat, decorate, remember', text: 'The tabs above open AI chat with memories, voice options, your pet’s diary, the evolution gallery and the habitat editor where you can rearrange the room and dress up.' },
+type OnboardTask = 'water' | 'feed' | 'play';
+
+const ONBOARD_TASKS: { id: OnboardTask; title: string; short: string; hint: string; glyph: UIGlyphName }[] = [
+  { id: 'water', title: 'Give water', short: 'A cool drink', hint: 'Press “Give water” — a cool drink makes your friend feel fresh.', glyph: 'water' },
+  { id: 'feed', title: 'Feed a snack', short: 'Pick a food', hint: 'Press “Feed a snack” and choose something from your bag.', glyph: 'food' },
+  { id: 'play', title: 'Play together', short: 'A little game', hint: 'Press “Play together” and watch your friend light up.', glyph: 'play' },
 ];
+
+const onboardKey = (petId: string) => `pawbit.onboarding.${petId}`;
+
+function loadOnboardDone(petId: string): OnboardTask[] {
+  try {
+    const raw = window.localStorage.getItem(onboardKey(petId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((x): x is OnboardTask => x === 'water' || x === 'feed' || x === 'play');
+  } catch {
+    return [];
+  }
+}
+
+function saveOnboardDone(petId: string, done: OnboardTask[]): void {
+  try {
+    window.localStorage.setItem(onboardKey(petId), JSON.stringify(done));
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 export default function PetPlay() {
   const { petId = '' } = useParams();
@@ -87,8 +103,10 @@ export default function PetPlay() {
   const [medOpen, setMedOpen] = useState(false);
   const [meds, setMeds] = useState<any[] | null>(null);
   const [medErr, setMedErr] = useState<string | null>(null);
-  const [onboard, setOnboard] = useState(() => searchParams.get('welcome') === '1');
-  const [obStep, setObStep] = useState(0);
+  const [onboard, setOnboard] = useState(() => searchParams.get('welcome') === '1' && loadOnboardDone(petId).length < ONBOARD_TASKS.length);
+  const [onboardDone, setOnboardDone] = useState<OnboardTask[]>(() => loadOnboardDone(petId));
+  const [fx, setFx] = useState<CareBurst | null>(null);
+  const fxTimer = useRef<number | null>(null);
 
   // Quick chat preview
   const [chatLog, setChatLog] = useState<{ role: 'user' | 'pet'; content: string }[]>([]);
@@ -100,6 +118,31 @@ export default function PetPlay() {
   const pet = data?.pet;
   const stage = pet?.stage;
   const prevStage = useRef<string | null>(null);
+
+  useEffect(() => {
+    const done = loadOnboardDone(petId);
+    setOnboardDone(done);
+    setOnboard(searchParams.get('welcome') === '1' && done.length < ONBOARD_TASKS.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [petId]);
+
+  const triggerFx = useCallback((action: string, labels: string[]) => {
+    if (fxTimer.current) window.clearTimeout(fxTimer.current);
+    setFx({ id: Date.now() + Math.floor(Math.random() * 1000), action, labels });
+    fxTimer.current = window.setTimeout(() => setFx(null), 1600);
+  }, []);
+
+  const markOnboardStep = useCallback(
+    (task: OnboardTask) => {
+      setOnboardDone((prev) => {
+        if (prev.includes(task)) return prev;
+        const next = [...prev, task];
+        saveOnboardDone(petId, next);
+        return next;
+      });
+    },
+    [petId],
+  );
 
   const playAnim = useCallback((next: PetAnimation, ms = 2200) => {
     if (animTimer.current) window.clearTimeout(animTimer.current);
@@ -126,6 +169,7 @@ export default function PetPlay() {
       if (animTimer.current) window.clearTimeout(animTimer.current);
       if (bubbleTimer.current) window.clearTimeout(bubbleTimer.current);
       if (celebrateTimer.current) window.clearTimeout(celebrateTimer.current);
+      if (fxTimer.current) window.clearTimeout(fxTimer.current);
     };
   }, []);
 
@@ -191,11 +235,16 @@ export default function PetPlay() {
 
   async function runAction(action: string, extra: Record<string, unknown> = {}, label?: string) {
     if (busy) return;
+    const beforeStats = data?.pet?.stats ? { ...data.pet.stats } : null;
     setBusy(action + (extra.foodId || extra.itemId || ''));
     try {
       const res = await act({ action, ...extra });
       if (res.ok) {
         playAnim(ACTION_ANIM[action] || 'happy');
+        triggerFx(action, careGainLabels(action, res, beforeStats));
+        if (action === 'water' || action === 'feed' || action === 'play') {
+          if (!(action === 'feed' && res.reason === 'full')) markOnboardStep(action);
+        }
         const msg = res.message || label || 'Done!';
         showBubble(msg);
         const bits: string[] = [];
@@ -293,27 +342,30 @@ export default function PetPlay() {
     navigate(`/play/${petId}`, { replace: true });
   }
 
-  const careButtons: { action: string; label: string; icon: any; tone?: string; onClick?: () => void; active?: boolean }[] = pet.sleeping
+  const careButtons: { action: string; label: string; icon: UIGlyphName; tone?: string; onClick?: () => void; active?: boolean }[] = pet.sleeping
     ? [
-        { action: 'wake', label: 'Wake up', icon: Sunrise, tone: 'gold' },
-        { action: 'clean-room', label: 'Clean room', icon: Sparkles },
-        { action: 'comfort', label: 'Comfort', icon: HandHeart },
+        { action: 'wake', label: 'Wake up', icon: 'sun', tone: 'gold' },
+        { action: 'clean-room', label: 'Clean room', icon: 'sparkles' },
+        { action: 'comfort', label: 'Comfort', icon: 'heart' },
       ]
     : [
-        { action: 'feed', label: 'Feed', icon: Utensils, tone: 'primary', onClick: openFeed },
-        { action: 'water', label: 'Water', icon: Droplets },
-        { action: 'pet', label: 'Pet', icon: Hand },
-        { action: 'hug', label: 'Hug', icon: Heart },
-        { action: 'play', label: 'Play together', icon: Gamepad2 },
-        { action: 'train', label: 'Train', icon: Dumbbell },
-        { action: 'brush', label: 'Brush', icon: Brush },
-        { action: 'bathe', label: 'Bathe', icon: ShowerHead },
-        { action: 'clean-room', label: 'Clean room', icon: Sparkles },
-        { action: 'reward', label: 'Reward', icon: Star },
-        { action: 'comfort', label: 'Comfort', icon: HandHeart },
-        { action: 'medicine', label: 'Medicine', icon: PillIcon, onClick: openMedicine },
-        { action: 'sleep', label: 'Sleep', icon: Moon },
+        { action: 'feed', label: 'Feed', icon: 'food', tone: 'primary', onClick: openFeed },
+        { action: 'water', label: 'Water', icon: 'water' },
+        { action: 'pet', label: 'Pet', icon: 'paw' },
+        { action: 'hug', label: 'Hug', icon: 'heart' },
+        { action: 'play', label: 'Play together', icon: 'play' },
+        { action: 'train', label: 'Train', icon: 'star' },
+        { action: 'brush', label: 'Brush', icon: 'brush' },
+        { action: 'bathe', label: 'Bathe', icon: 'bath' },
+        { action: 'clean-room', label: 'Clean room', icon: 'sparkles' },
+        { action: 'reward', label: 'Reward', icon: 'gift' },
+        { action: 'comfort', label: 'Comfort', icon: 'heart' },
+        { action: 'medicine', label: 'Medicine', icon: 'health', onClick: openMedicine },
+        { action: 'sleep', label: 'Sleep', icon: 'moon' },
       ];
+
+  const allOnboardDone = onboardDone.length >= ONBOARD_TASKS.length;
+  const activeTask = ONBOARD_TASKS.find((t) => !onboardDone.includes(t.id));
 
   const ne = data.nextEvolution;
   const evoRows = ne
@@ -347,11 +399,95 @@ export default function PetPlay() {
       <div className="grid lg:grid-cols-[1.55fr_1fr] gap-5 items-start">
         {/* ── Left column: room, care, quick chat ─────────────── */}
         <div className="space-y-4">
+          {onboard && (
+            <section className="pw-scene-panel p-3 sm:p-4 pw-anim-rise" aria-label="First moments checklist">
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-center sm:items-start">
+                <div
+                  className="relative w-[92px] h-[92px] rounded-xl grid place-items-center shrink-0 overflow-hidden"
+                  style={{ background: `radial-gradient(circle at 50% 58%, ${character.palette.accent}55, transparent 68%), var(--surface-2)`, border: '2px solid var(--border-strong)' }}
+                >
+                  <PetCanvas characterId={pet.characterId} stage={pet.stage} branchId={pet.branch} equipped={equipped} sleeping={pet.sleeping} animation="happy" size={82} particles={false} title={pet.name} />
+                </div>
+                <div className="flex-1 min-w-0 w-full">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="pw-eyebrow mb-0.5">First moments</p>
+                      <h2 className="font-display font-semibold text-lg sm:text-xl leading-tight">Three little moments with {pet.name}</h2>
+                    </div>
+                    <span className="pw-chip pw-chip-gold font-pixel">{onboardDone.length}/3</span>
+                  </div>
+                  {allOnboardDone ? (
+                    <div className="mt-3 rounded-lg p-3" style={{ background: 'rgba(111, 231, 200, 0.12)', border: '2px solid rgba(111, 231, 200, 0.42)' }}>
+                      <p className="font-display font-semibold text-lg flex items-center gap-2">
+                        <PixelGlyph name="sparkles" size={18} /> {pet.name} is glowing!
+                      </p>
+                      <p className="text-sm pw-muted mt-1">You gave water, a snack and playtime. Every little moment builds your friendship.</p>
+                      <button className="pw-btn pw-btn-sm mt-3" onClick={finishOnboarding}>
+                        Let’s explore <PixelGlyph name="play" size={14} accent="#fff" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid sm:grid-cols-3 gap-2 mt-3">
+                        {ONBOARD_TASKS.map((task) => {
+                          const done = onboardDone.includes(task.id);
+                          const available = pet.stage !== 'egg' && !pet.sleeping && !busy;
+                          return (
+                            <button
+                              key={task.id}
+                              type="button"
+                              disabled={done || !available}
+                              className="flex items-center gap-2.5 p-2.5 rounded-lg border-2 text-left transition-colors disabled:opacity-75 disabled:cursor-default hover:border-[var(--lav)]"
+                              style={{
+                                borderColor: done ? 'rgba(111, 231, 200, 0.5)' : 'var(--border-strong)',
+                                background: done ? 'rgba(111, 231, 200, 0.1)' : 'var(--surface)',
+                                boxShadow: done ? 'none' : '0 3px 0 var(--pixel-shadow)',
+                              }}
+                              onClick={() => {
+                                if (task.id === 'water') void runAction('water', {}, 'Water');
+                                else if (task.id === 'feed') openFeed();
+                                else void runAction('play', {}, 'Play together');
+                              }}
+                            >
+                              <span
+                                className="w-8 h-8 rounded-md grid place-items-center shrink-0"
+                                style={{ border: `2px solid ${done ? 'var(--mint)' : 'var(--border)'}`, background: 'var(--surface-2)', color: done ? 'var(--mint)' : 'var(--text)' }}
+                              >
+                                <PixelGlyph name={done ? 'check' : task.glyph} size={17} />
+                              </span>
+                              <span className="min-w-0">
+                                <span className={`block text-xs font-extrabold ${done ? 'line-through opacity-70' : ''}`}>{task.title}</span>
+                                <span className="block text-[11px] pw-muted leading-tight">{done ? 'Done!' : task.short}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
+                        <p className="text-xs pw-muted flex items-center gap-1.5">
+                          <PixelGlyph name="sparkles" size={14} />
+                          {pet.stage === 'egg'
+                            ? 'Your egg hatches in about 20 seconds — these moments unlock right after.'
+                            : pet.sleeping
+                              ? `${pet.name} is asleep. Wake up first, then try the three moments.`
+                              : activeTask?.hint}
+                        </p>
+                        <button className="pw-btn pw-btn-ghost pw-btn-sm shrink-0" onClick={finishOnboarding}>
+                          Skip tour
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+
           <div className="relative">
             <HabitatRoom
               habitat={habitat}
               pet={{ characterId: pet.characterId, stage: pet.stage, branch: pet.branch, equipped, sleeping: pet.sleeping, animation: petAnim }}
-              petSize={200}
+              petSize={228}
               night={night}
               overlay={
                 <>
@@ -365,6 +501,7 @@ export default function PetPlay() {
                   <div className="absolute top-3 right-3 z-10">
                     <span className="pw-chip !bg-[rgba(10,7,26,.55)] !text-white backdrop-blur">{character.ability.name}</span>
                   </div>
+                  <CareFx burst={fx} />
                   {pet.stage === 'egg' && (
                     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-center p-4" style={{ background: 'rgba(10,7,26,0.45)' }}>
                       <ProgressRing value={eggSecondsLeft <= 0 ? 100 : Math.max(0, Math.min(100, 100 - (eggSecondsLeft / 20) * 100))} size={86} color="var(--gold)" label="Egg hatching progress">
@@ -374,13 +511,21 @@ export default function PetPlay() {
                       <p className="text-xs text-white/80 mt-1">It hatches automatically in about 20 seconds. Stay close!</p>
                     </div>
                   )}
-                                      {bubble && pet.stage !== 'egg' && (
-                      <div className="absolute left-1/2 -translate-x-1/2 top-[8%] z-20 max-w-[80%] pw-anim-pop">
-                        <div className="rounded-2xl px-4 py-2 text-sm font-bold text-center shadow-lg" style={{ background: 'var(--surface-2)', border: '1px solid var(--border-strong)', color: 'var(--text)' }}>
-                          {bubble}
-                        </div>
+                  {bubble && pet.stage !== 'egg' && (
+                    <div className="absolute left-1/2 -translate-x-1/2 top-[7%] z-20 max-w-[82%] pw-anim-pop">
+                      <div
+                        className="relative rounded-xl px-4 py-2.5 text-sm font-extrabold text-center"
+                        style={{ background: 'var(--surface-2)', border: '2px solid var(--pixel-edge)', boxShadow: '3px 3px 0 var(--pixel-edge)', color: 'var(--text)' }}
+                      >
+                        {bubble}
+                        <span
+                          className="absolute -bottom-[7px] left-1/2 -translate-x-1/2 w-3 h-3 rotate-45"
+                          style={{ background: 'var(--surface-2)', borderRight: '2px solid var(--pixel-edge)', borderBottom: '2px solid var(--pixel-edge)' }}
+                          aria-hidden
+                        />
                       </div>
-                    )}
+                    </div>
+                  )}
                   </>
               }
             />
@@ -406,16 +551,25 @@ export default function PetPlay() {
                 {careButtons.map((b) => {
                   const key = b.action + (b.action === 'feed' ? ':feed' : '');
                   const isBusy = busy === key || busy === b.action || (b.action === 'feed' && busy?.startsWith('feed'));
+                  const activePulse = fx?.action === b.action;
                   return (
                     <button
                       key={b.action}
-                      className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-3 text-xs font-extrabold transition-all border disabled:opacity-60 ${b.tone === 'primary' ? 'text-white' : b.tone === 'gold' ? 'pw-btn-gold' : 'pw-btn-secondary'}`}
-                      style={b.tone === 'primary' ? { background: 'linear-gradient(130deg, var(--primary), var(--primary-2))', borderColor: 'transparent', boxShadow: '0 8px 20px -12px rgba(139,108,255,.9)' } : undefined}
+                      className={`relative flex flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 min-h-[58px] text-xs font-extrabold transition-all border-2 disabled:opacity-60 ${b.tone === 'primary' ? 'text-white' : b.tone === 'gold' ? 'pw-btn-gold' : 'pw-btn-secondary'} ${activePulse ? 'pw-anim-ring' : ''}`}
+                      style={
+                        b.tone === 'primary'
+                          ? {
+                              background: 'linear-gradient(180deg, color-mix(in srgb, var(--primary) 86%, #fff), var(--primary))',
+                              borderColor: 'var(--pixel-edge)',
+                              boxShadow: '0 4px 0 var(--pixel-edge)',
+                            }
+                          : { borderColor: 'var(--border-strong)', boxShadow: '0 3px 0 var(--pixel-shadow)' }
+                      }
                       onClick={() => (b.onClick ? b.onClick() : void runAction(b.action, {}, b.label))}
                       disabled={!!busy}
                       aria-label={b.label}
                     >
-                      {isBusy ? <Spinner size={18} /> : <b.icon size={19} />}
+                      {isBusy ? <Spinner size={19} /> : <PixelGlyph name={b.icon} size={21} accent={b.tone === 'primary' ? '#fff' : 'var(--pink)'} />}
                       <span className="leading-tight text-center">{b.label}</span>
                     </button>
                   );
@@ -654,44 +808,6 @@ export default function PetPlay() {
         )}
       </Modal>
 
-      {/* ── Onboarding tour ────────────────────────────────────── */}
-      <Modal
-        open={onboard}
-        onClose={finishOnboarding}
-        title={`Meet ${pet.name}`}
-        footer={
-          <>
-            <button className="pw-btn pw-btn-ghost pw-btn-sm" onClick={finishOnboarding}>Skip tour</button>
-            {obStep > 0 && (
-              <button className="pw-btn pw-btn-secondary pw-btn-sm" onClick={() => setObStep((s) => s - 1)}>Back</button>
-            )}
-            {obStep < ONBOARD_STEPS.length - 1 ? (
-              <button className="pw-btn pw-btn-sm" onClick={() => setObStep((s) => s + 1)}>Next <ArrowRight size={14} /></button>
-            ) : (
-              <button className="pw-btn pw-btn-sm" onClick={finishOnboarding}><PartyPopper size={14} /> Let’s go!</button>
-            )}
-          </>
-        }
-      >
-        <div className="text-center">
-          <div className="flex justify-center mb-3">
-            <div className="w-28 h-28 rounded-3xl grid place-items-center" style={{ background: 'radial-gradient(circle, rgba(139,108,255,.35), transparent 70%)' }}>
-              <PetCanvas characterId={pet.characterId} stage={pet.stage === 'egg' ? 'egg' : 'baby'} animation="happy" size={104} title={pet.name} />
-            </div>
-          </div>
-          <div className="flex justify-center gap-1.5 mb-4" aria-hidden>
-            {ONBOARD_STEPS.map((_, i) => (
-              <span key={i} className="h-1.5 rounded-full transition-all" style={{ width: i === obStep ? 22 : 8, background: i === obStep ? 'var(--pink)' : 'var(--surface-3)' }} />
-            ))}
-          </div>
-          <p className="pw-eyebrow mb-1.5">Step {obStep + 1} of {ONBOARD_STEPS.length}</p>
-          <h3 className="font-display font-semibold text-2xl mb-2">{ONBOARD_STEPS[obStep].title}</h3>
-          <p className="pw-muted text-sm leading-relaxed max-w-md mx-auto">{ONBOARD_STEPS[obStep].text}</p>
-          <div className="mt-4 inline-flex items-center gap-2 pw-chip">
-            <Sparkles size={12} /> {pet.stage === 'egg' ? `${pet.name} hatches in about 20 seconds` : `${pet.name} is a ${pet.stage} ${character.species}`}
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 }

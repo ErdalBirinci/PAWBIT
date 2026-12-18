@@ -1,33 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import {
-  Bell,
-  ChevronDown,
-  Gamepad2,
-  Gift,
-  Heart,
-  Home,
-  LayoutGrid,
-  ListChecks,
-  LogOut,
-  Menu,
-  Moon,
-  PawPrint,
-  Settings as SettingsIcon,
-  Shield,
-  ShoppingBag,
-  Sparkles,
-  Star,
-  Sun,
-  Users,
-  Wallet,
-  X,
-  Compass,
-  MessagesSquare,
-} from 'lucide-react';
+import { ChevronDown, Menu, Moon, Sun, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useApp } from '../lib/store';
 import { PetCanvas } from './PetCanvas';
+import { PixelGlyph } from './PixelGlyph';
+import type { UIGlyphName } from '@pawbit/engine';
 import { LOCALES, type Locale } from '../lib/i18n';
 
 interface PetSummary {
@@ -88,46 +66,47 @@ export default function AppLayout() {
     toast('See you soon!', 'success');
   }
 
-  const sections: { label: string; items: { to: string; label: string; icon: any; end?: boolean; badge?: number }[] }[] = [
+  const sections: { label: string; items: { to: string; label: string; icon: UIGlyphName; end?: boolean; badge?: number }[] }[] = [
     {
       label: 'Play',
       items: [
-        { to: '/dashboard', label: t('nav.home'), icon: Home, end: true },
-        { to: '/pets', label: 'My Pets & Collection', icon: PawPrint },
-        { to: '/adopt', label: 'Adopt a Companion', icon: Heart },
-        { to: '/arcade', label: 'Mini-Game Arcade', icon: Gamepad2 },
-        { to: '/quests', label: 'Quests & Achievements', icon: ListChecks },
+        { to: '/dashboard', label: t('nav.home'), icon: 'home', end: true },
+        { to: '/pets', label: 'My Pets & Album', icon: 'paw' },
+        { to: '/album', label: 'Sticker Album', icon: 'star' },
+        { to: '/adopt', label: 'Adopt a Companion', icon: 'heart' },
+        { to: '/arcade', label: 'Mini-Game Arcade', icon: 'gamepad' },
+        { to: '/quests', label: 'Quests & Achievements', icon: 'list' },
       ],
     },
     {
       label: 'World',
       items: [
-        { to: '/shop', label: 'Shop', icon: ShoppingBag },
-        { to: '/inventory', label: 'Inventory', icon: Wallet },
-        { to: '/friends', label: 'Friends & Visits', icon: Users },
-        { to: '/notifications', label: 'Notifications', icon: Bell, badge: unread },
+        { to: '/shop', label: 'Shop', icon: 'bag' },
+        { to: '/inventory', label: 'Inventory', icon: 'gift' },
+        { to: '/friends', label: 'Friends & Visits', icon: 'users' },
+        { to: '/notifications', label: 'Notifications', icon: 'bell', badge: unread },
       ],
     },
     {
       label: 'Account',
       items: [
-        { to: '/membership', label: 'Membership', icon: Sparkles },
-        { to: '/settings', label: t('common.settings'), icon: SettingsIcon },
-        ...(me?.user.role === 'admin' ? [{ to: '/admin', label: 'Admin Panel', icon: Shield }] : []),
+        { to: '/membership', label: 'Membership', icon: 'sparkles' },
+        { to: '/settings', label: t('common.settings'), icon: 'settings' },
+        ...(me?.user.role === 'admin' ? [{ to: '/admin', label: 'Admin Panel', icon: 'shield' as const }] : []),
       ],
     },
   ];
 
   const quickTabs = activePet
     ? [
-        { to: `/play/${activePet.id}`, label: 'Play', icon: Home, end: true },
-        { to: `/play/${activePet.id}/feed`, label: 'Feed', icon: Gift },
-        { to: `/play/${activePet.id}/chat`, label: 'Chat', icon: MessagesSquare },
-        { to: `/play/${activePet.id}/habitat`, label: 'Room', icon: LayoutGrid },
-        { to: `/play/${activePet.id}/diary`, label: 'Diary', icon: Star },
-        { to: `/play/${activePet.id}/evolution`, label: 'Evolve', icon: Sparkles },
-        { to: `/play/${activePet.id}/health`, label: 'Health', icon: Heart },
-        { to: `/play/${activePet.id}/sleep`, label: 'Sleep', icon: Moon },
+        { to: `/play/${activePet.id}`, label: 'Play', icon: 'home' as const, end: true },
+        { to: `/play/${activePet.id}/feed`, label: 'Feed', icon: 'food' as const },
+        { to: `/play/${activePet.id}/chat`, label: 'Chat', icon: 'chat' as const },
+        { to: `/play/${activePet.id}/habitat`, label: 'Room', icon: 'room' as const },
+        { to: `/play/${activePet.id}/diary`, label: 'Diary', icon: 'diary' as const },
+        { to: `/play/${activePet.id}/evolution`, label: 'Evolve', icon: 'evolve' as const },
+        { to: `/play/${activePet.id}/health`, label: 'Health', icon: 'health' as const },
+        { to: `/play/${activePet.id}/sleep`, label: 'Sleep', icon: 'moon' as const },
       ]
     : [];
 
@@ -135,8 +114,8 @@ export default function AppLayout() {
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between px-4 pt-5 pb-4">
         <NavLink to="/dashboard" className="flex items-center gap-2.5">
-          <span className="w-9 h-9 rounded-xl grid place-items-center text-lg" style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-2))' }}>
-            <PawPrint size={19} color="#fff" />
+          <span className="w-9 h-9 rounded-lg grid place-items-center text-lg" style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-2))', border: '2px solid var(--pixel-edge)', boxShadow: '2px 2px 0 var(--pixel-shadow)' }}>
+            <PixelGlyph name="paw" size={20} accent="#fff" />
           </span>
           <span>
             <span className="font-pixel text-[15px] tracking-wider block leading-none">PAWBIT</span>
@@ -177,7 +156,7 @@ export default function AppLayout() {
                       `flex flex-col items-center gap-1 py-1.5 rounded-xl text-[10px] font-bold transition-colors ${isActive ? 'bg-[var(--surface-3)] text-[var(--text)]' : 'pw-muted hover:bg-[var(--surface)]'}`
                     }
                   >
-                    <qt.icon size={14} />
+                    <PixelGlyph name={qt.icon} size={15} />
                     {qt.label}
                   </NavLink>
                 ))}
@@ -202,7 +181,7 @@ export default function AppLayout() {
           <div className="pw-panel p-3 text-center">
             <p className="text-xs pw-muted mb-2">No companion yet.</p>
             <NavLink to="/adopt" className="pw-btn pw-btn-sm w-full">
-              <Heart size={14} /> Adopt free
+              <PixelGlyph name="heart" size={15} /> Adopt free
             </NavLink>
           </div>
         )}
@@ -215,7 +194,7 @@ export default function AppLayout() {
             <div className="space-y-0.5">
               {section.items.map((item) => (
                 <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `pw-navlink ${isActive ? 'pw-navlink-active' : ''}`}>
-                  <item.icon size={17} />
+                  <PixelGlyph name={item.icon} size={17} />
                   <span className="flex-1">{item.label}</span>
                   {!!item.badge && <span className="pw-chip pw-chip-pink !px-1.5 !py-0 text-[10px]">{item.badge}</span>}
                 </NavLink>
@@ -227,14 +206,14 @@ export default function AppLayout() {
           <p className="pw-eyebrow mb-2 !text-[10px]">Get the companion</p>
           <p className="text-[11px] pw-muted leading-relaxed mb-2">Add PAWBIT to Chrome for a popup, side panel and a floating friend on the pages you choose.</p>
           <NavLink to="/settings?tab=extension" className="text-[11px] font-extrabold text-[var(--lav)] hover:underline inline-flex items-center gap-1">
-            <Compass size={12} /> Chrome extension guide
+            <PixelGlyph name="compass" size={13} /> Chrome extension guide
           </NavLink>
         </div>
       </nav>
 
       <div className="px-3 py-3 border-t" style={{ borderColor: 'var(--border)' }}>
         <button onClick={handleLogout} className="pw-navlink w-full !text-left">
-          <LogOut size={17} /> {t('nav.logout')}
+          <PixelGlyph name="logout" size={17} /> {t('nav.logout')}
         </button>
       </div>
     </div>
@@ -265,7 +244,7 @@ export default function AppLayout() {
               <Menu size={19} />
             </button>
             <div className="lg:hidden flex items-center gap-1.5 mr-auto">
-              <PawPrint size={17} className="text-[var(--pink)]" />
+              <PixelGlyph name="paw" size={18} />
               <span className="font-pixel text-[13px]">PAWBIT</span>
             </div>
             <div className="hidden lg:block flex-1" />
@@ -295,10 +274,10 @@ export default function AppLayout() {
               ))}
             </select>
             <button className="pw-icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={t('common.theme')}>
-              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+              {theme === 'dark' ? <PixelGlyph name="sun" size={17} /> : <PixelGlyph name="moon" size={17} />}
             </button>
             <NavLink to="/notifications" className="pw-icon-btn relative" aria-label={unread ? `${t('common.notifications')} ${unread > 9 ? '9+' : unread}` : t('common.notifications')}>
-              <Bell size={17} />
+              <PixelGlyph name="bell" size={17} />
               {unread > 0 && <span aria-hidden="true" className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-extrabold grid place-items-center text-white" style={{ background: 'var(--coral)' }}>{unread > 9 ? '9+' : unread}</span>}
             </NavLink>
             <div className="relative">
@@ -322,16 +301,16 @@ export default function AppLayout() {
                     </div>
                     <hr className="pw-divider !my-1" />
                     <NavLink to="/settings" className="pw-navlink !py-2" role="menuitem" onClick={() => setMenuOpen(false)}>
-                      <SettingsIcon size={16} /> {t('common.settings')}
+                      <PixelGlyph name="settings" size={16} /> {t('common.settings')}
                     </NavLink>
                     <NavLink to="/membership" className="pw-navlink !py-2" role="menuitem" onClick={() => setMenuOpen(false)}>
-                      <Sparkles size={16} /> Membership
+                      <PixelGlyph name="sparkles" size={16} /> Membership
                     </NavLink>
                     <NavLink to="/pets" className="pw-navlink !py-2" role="menuitem" onClick={() => setMenuOpen(false)}>
-                      <PawPrint size={16} /> My Pets
+                      <PixelGlyph name="paw" size={16} /> My Pets
                     </NavLink>
                     <button onClick={handleLogout} className="pw-navlink w-full !py-2 !text-left" role="menuitem">
-                      <LogOut size={16} /> {t('nav.logout')}
+                      <PixelGlyph name="logout" size={16} /> {t('nav.logout')}
                     </button>
                   </div>
                 </>
@@ -346,20 +325,20 @@ export default function AppLayout() {
 
         {/* Mobile bottom nav */}
         <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-xl flex justify-around px-2 py-1.5" style={{ borderColor: 'var(--border)', background: 'color-mix(in srgb, var(--bg-2) 92%, transparent)' }} aria-label="Quick navigation">
-          {[
-            { to: '/dashboard', label: 'Home', icon: Home, end: true },
-            { to: activePet ? `/play/${activePet.id}` : '/adopt', label: 'Pet', icon: PawPrint },
-            { to: '/arcade', label: 'Arcade', icon: Gamepad2 },
-            { to: '/friends', label: 'Friends', icon: Users },
-            { to: '/shop', label: 'Shop', icon: ShoppingBag },
-          ].map((item) => (
+          {([
+            { to: '/dashboard', label: 'Home', icon: 'home', end: true },
+            { to: activePet ? `/play/${activePet.id}` : '/adopt', label: 'Pet', icon: 'paw' },
+            { to: '/arcade', label: 'Arcade', icon: 'gamepad' },
+            { to: '/friends', label: 'Friends', icon: 'users' },
+            { to: '/shop', label: 'Shop', icon: 'bag' },
+          ] as { to: string; label: string; icon: UIGlyphName; end?: boolean }[]).map((item) => (
             <NavLink
               key={item.label}
               to={item.to}
               end={item.end}
               className={({ isActive }) => `flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold ${isActive ? 'text-[var(--lav)]' : 'pw-muted'}`}
             >
-              <item.icon size={19} />
+              <PixelGlyph name={item.icon} size={19} />
               {item.label}
             </NavLink>
           ))}

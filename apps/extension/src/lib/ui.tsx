@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { seasonForDate, type UIGlyphName } from '@pawbit/engine';
+import { PixelGlyph } from './PixelGlyph';
+import { SEASON_AMBIENT } from './room';
 
 export interface ToastItem {
   id: number;
@@ -167,11 +170,11 @@ export function CoinChip({ coins, gems }: { coins: number; gems: number }) {
   return (
     <span className="row" style={{ gap: 5 }}>
       <span className="chip chip-gold" title="Coins">
-        <span aria-hidden style={{ width: 7, height: 7, borderRadius: 999, background: '#FFD166', display: 'inline-block' }} />
+        <PixelGlyph name="coin" size={12} accent="#FFE066" />
         {coins}
       </span>
       <span className="chip" title="Gems" style={{ color: '#BFE9FF', borderColor: 'rgba(127,216,255,.35)', background: 'rgba(127,216,255,.12)' }}>
-        <span aria-hidden style={{ width: 7, height: 7, borderRadius: 2, background: '#7FD8FF', display: 'inline-block', transform: 'rotate(45deg)' }} />
+        <PixelGlyph name="gem" size={12} accent="#7FD8FF" />
         {gems}
       </span>
     </span>
@@ -187,6 +190,110 @@ export function FloatingGains({ items }: { items: { id: number; text: string; st
           {g.text}
         </span>
       ))}
+    </>
+  );
+}
+
+const ACTION_BURST: Record<string, { glyph: UIGlyphName; labels: string[]; accent: string }> = {
+  feed: { glyph: 'food', labels: ['+hunger', '+joy'], accent: '#FFB84D' },
+  water: { glyph: 'water', labels: ['+thirst'], accent: '#7FD8FF' },
+  pet: { glyph: 'heart', labels: ['+happiness', '+bond'], accent: '#FF8FB8' },
+  hug: { glyph: 'heart', labels: ['+happiness', '+bond'], accent: '#FF8FB8' },
+  comfort: { glyph: 'heart', labels: ['+comfort'], accent: '#6FE7C8' },
+  play: { glyph: 'star', labels: ['+happiness'], accent: '#FFE066' },
+  train: { glyph: 'evolve', labels: ['+discipline'], accent: '#C9B8FF' },
+  bathe: { glyph: 'bath', labels: ['+hygiene'], accent: '#7FD8FF' },
+  brush: { glyph: 'brush', labels: ['+hygiene'], accent: '#C9B8FF' },
+  'clean-room': { glyph: 'sparkles', labels: ['+clean room'], accent: '#6FE7C8' },
+  reward: { glyph: 'gift', labels: ['+happiness'], accent: '#FFD166' },
+  medicine: { glyph: 'health', labels: ['+health'], accent: '#FF8FB8' },
+  sleep: { glyph: 'moon', labels: ['+energy'], accent: '#C9B8FF' },
+  wake: { glyph: 'sun', labels: ['+energy'], accent: '#FFE066' },
+  hatch: { glyph: 'star', labels: ['Hello!'], accent: '#FFD166' },
+};
+
+/** Particle burst shown in the pet room after a successful care action. */
+export function CareBurst({ burst }: { burst: { id: number; action: string } | null }) {
+  if (!burst) return null;
+  const meta = ACTION_BURST[burst.action] || { glyph: 'sparkles' as UIGlyphName, labels: ['+care'], accent: '#FFD166' };
+  return (
+    <div className="care-fx" key={burst.id} aria-hidden>
+      <span className="care-fx-ring" />
+      <span className="care-fx-labels">
+        {meta.labels.map((label, i) => (
+          <span key={label} className="care-fx-chip" style={{ animationDelay: `${i * 90}ms` }}>
+            {label}
+          </span>
+        ))}
+      </span>
+      {Array.from({ length: 7 }).map((_, i) => {
+        const angle = ((-170 + i * 27) * Math.PI) / 180;
+        const dist = 48 + (i % 3) * 22;
+        return (
+          <span
+            key={i}
+            className="care-fx-particle"
+            style={
+              {
+                '--fx-dx': `${Math.round(Math.cos(angle) * dist)}px`,
+                '--fx-dy': `${Math.round(Math.sin(angle) * dist)}px`,
+                '--fx-rot': `${(i - 3) * 28}deg`,
+                animationDelay: `${(i % 3) * 55}ms`,
+                color: meta.accent,
+              } as CSSProperties
+            }
+          >
+            <PixelGlyph name={meta.glyph} size={i % 2 === 0 ? 17 : 13} accent={meta.accent} />
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Seasonal garland, ambient particles, night sky and foreground silhouette for compact pet rooms. */
+export function RoomAtmosphere({ night, wallpaper, now = Date.now() }: { night?: boolean; wallpaper?: string; now?: number }) {
+  const season = seasonForDate(new Date(now));
+  const meta = SEASON_AMBIENT[season];
+  const showGarland = !['wall-holiday', 'wall-winter', 'wall-spooky', 'wall-forest'].includes(wallpaper || '');
+  return (
+    <>
+      <div className="room-atmo-light" aria-hidden />
+      {night && (
+        <div className="room-atmo-night" aria-hidden>
+          <span className="room-atmo-moon" />
+          <span className="room-atmo-star s1" />
+          <span className="room-atmo-star s2" />
+          <span className="room-atmo-star s3" />
+        </div>
+      )}
+      {showGarland && (
+        <div className="room-atmo-garland" aria-hidden>
+          {Array.from({ length: 12 }).map((_, i) => (
+            <span key={i} style={{ animationDelay: `${(i % 5) * 0.35}s` }} />
+          ))}
+        </div>
+      )}
+      <div className={`room-atmo-ambient ambient-${season}`} aria-hidden>
+        {Array.from({ length: meta.count }).map((_, i) => (
+          <span
+            key={i}
+            style={{
+              left: `${8 + ((i * 37) % 84)}%`,
+              animationDelay: `${(i * 0.71) % 4}s`,
+              animationDuration: `${5 + (i % 4)}s`,
+            }}
+          >
+            {meta.glyph}
+          </span>
+        ))}
+      </div>
+      <div className="room-atmo-spot" aria-hidden />
+      <div className="room-atmo-fg" aria-hidden>
+        <span className="room-atmo-plant" />
+        <span className="room-atmo-tuft t1" />
+        <span className="room-atmo-tuft t2" />
+      </div>
     </>
   );
 }

@@ -29,8 +29,8 @@ import { CHARACTERS, FOODS, GAMES, STAGES, getCharacter, type CharacterConfig, t
 import { useApp } from '../lib/store';
 import { PublicFooter, PublicHeader } from '../components/PublicChrome';
 import { PetCanvas } from '../components/PetCanvas';
-import { PixelIcon } from '../components/PixelIcon';
 import { HabitatRoom } from '../components/HabitatRoom';
+import { LandingHeroScene } from '../components/LandingHeroScene';
 import { Modal, Pill } from '../components/ui';
 
 const STAGE_LABEL: Record<Stage, string> = { egg: 'Egg', baby: 'Baby', child: 'Child', teen: 'Teen', adult: 'Adult', legendary: 'Legendary' };
@@ -271,48 +271,15 @@ export default function Landing() {
             </div>
           </div>
 
-          {/* Hero stage */}
-          <div className="relative min-h-[380px] sm:min-h-[440px] grid place-items-center">
-            <div className="absolute w-[340px] h-[340px] sm:w-[420px] sm:h-[420px] rounded-full opacity-70" style={{ background: 'radial-gradient(circle, rgba(139,108,255,.45), rgba(255,143,184,.14) 55%, transparent 70%)', filter: 'blur(6px)' }} aria-hidden />
-            <div className="absolute w-[300px] h-[300px] sm:w-[380px] sm:h-[380px] rounded-full border border-dashed opacity-30 pw-anim-spin-slow" style={{ borderColor: 'var(--lav)' }} aria-hidden />
-            <div className="relative pw-anim-float">
-              <div className="pw-card !rounded-[36px] p-6 sm:p-8 relative" style={{ boxShadow: 'var(--glow), var(--shadow)' }}>
-                <div className="absolute -top-3 -left-3 w-6 h-6 rounded-lg" style={{ background: 'var(--gold)' }} aria-hidden />
-                <div className="absolute -bottom-3 -right-3 w-6 h-6 rounded-lg" style={{ background: 'var(--pink)' }} aria-hidden />
-                <PetCanvas characterId="fixo" stage="teen" animation="happy" size={230} title="Fixo the Curious Fox" />
-                <div className="flex items-center justify-between gap-2 mt-2">
-                  <div>
-                    <p className="font-display font-semibold text-lg leading-tight">Fixo</p>
-                    <p className="text-[11px] pw-muted">The Curious Fox · Teen</p>
-                  </div>
-                  <span className="pw-chip pw-chip-mint">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--mint)] inline-block" /> Happy
-                  </span>
-                </div>
-              </div>
-            </div>
-            {/* Floating companions */}
-            <div className="absolute left-0 top-4 sm:top-8 pw-anim-bob" style={{ animationDelay: '0.4s' }}>
-              <div className="pw-card !rounded-2xl p-2.5">
-                <PetCanvas characterId="mochi" stage="baby" size={76} title="Mochi" />
-              </div>
-            </div>
-            <div className="absolute right-0 top-16 pw-anim-bob" style={{ animationDelay: '1.1s' }}>
-              <div className="pw-card !rounded-2xl p-2.5">
-                <PetCanvas characterId="lumi" stage="baby" size={76} title="Lumi" />
-              </div>
-            </div>
-            <div className="absolute right-2 bottom-2 pw-anim-bob" style={{ animationDelay: '0.8s' }}>
-              <div className="pw-card !rounded-2xl p-2.5 flex items-center gap-2">
-                <PixelIcon icon="star" palette={['#FFE066', '#FFB84D', '#FFF7E0']} size={26} />
-                <span className="text-xs font-extrabold pr-1">+25 XP</span>
-              </div>
-            </div>
-            <div className="absolute left-2 bottom-8 pw-anim-bob" style={{ animationDelay: '1.6s' }}>
-              <div className="pw-card !rounded-2xl p-2.5 flex items-center gap-2">
-                <PixelIcon icon="heart" palette={['#FF8FB3', '#E8506A', '#FFC2D6']} size={26} />
-                <span className="text-xs font-extrabold pr-1">Bond +3</span>
-              </div>
+          {/* Hero stage: a live, interactive little room */}
+          <div className="relative min-w-0 pw-anim-rise" style={{ animationDelay: '0.12s' }}>
+            <div
+              className="absolute -inset-8 opacity-70 pointer-events-none"
+              aria-hidden
+              style={{ background: 'radial-gradient(circle at 50% 50%, rgba(139,108,255,.34), rgba(255,143,184,.12) 48%, transparent 72%)', filter: 'blur(10px)' }}
+            />
+            <div className="relative">
+              <LandingHeroScene />
             </div>
           </div>
         </div>

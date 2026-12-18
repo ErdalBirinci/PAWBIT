@@ -24,6 +24,7 @@
     "healthcheck": "node scripts/healthcheck.mjs",
     "verify:live": "tsx scripts/verify-live.ts",
     "package:extension:store": "npm run package:store -w @pawbit/extension",
+    "store:assets": "node scripts/store-assets.mjs",
     "start": "npm run start -w @pawbit/server",
     "icons": "npm run icons -w @pawbit/extension",
     "db:migrate": "npm run migrate -w @pawbit/server"

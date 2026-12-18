@@ -28,6 +28,7 @@ import { PixelIcon } from '../components/PixelIcon';
 import { HabitatRoom } from '../components/HabitatRoom';
 import { formatDate, formatRelative } from '../lib/i18n';
 import { MOOD_LABEL, petMoodKey } from '../components/PetCard';
+import PostcardStudio from '../components/PostcardStudio';
 
 const REACTIONS: { id: string; label: string; sent: string; icon: any; color: string }[] = [
   { id: 'wave', label: 'Wave', sent: 'a friendly wave', icon: Hand, color: 'var(--sky)' },
@@ -54,6 +55,7 @@ function SocialHome() {
   const [busy, setBusy] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
   const [posting, setPosting] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
 
   useEffect(() => {
     const q = query.trim();
@@ -378,6 +380,12 @@ function SocialHome() {
                 {posting ? <Spinner size={14} /> : <Send size={14} />} Share postcard
               </button>
             </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-3 pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
+              <p className="text-[11px] pw-faint">Choose a seasonal frame and download a 1200×800 PNG keepsake made from your companion’s room.</p>
+              <button type="button" className="pw-btn pw-btn-secondary pw-btn-sm shrink-0" onClick={() => setStudioOpen(true)}>
+                <Sparkles size={14} /> Open postcard studio
+              </button>
+            </div>
           </div>
 
           <div className="pw-card p-5">
@@ -415,6 +423,12 @@ function SocialHome() {
           </div>
         </div>
       </div>
+      <PostcardStudio
+        open={studioOpen}
+        onClose={() => setStudioOpen(false)}
+        initialCaption={caption}
+        onShared={() => overview.reload()}
+      />
     </div>
   );
 }

@@ -1,32 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-  Bell,
-  Bath,
-  Brush,
-  Check,
-  Droplets,
-  Dumbbell,
-  ExternalLink,
-  Gamepad2,
-  Heart,
-  HeartHandshake,
-  ListChecks,
-  MessageCircle,
-  Moon,
-  Package,
-  Pill,
-  RefreshCw,
-  Send,
-  Settings,
-  Smile,
-  Sparkles,
-  Star,
-  Sun,
-  Trash2,
-  Utensils,
-} from 'lucide-react';
-import { levelProgress, type PetAnimation, type PetState } from '@pawbit/engine';
+import { Check, ExternalLink, Send, Settings, Trash2 } from 'lucide-react';
+import { levelProgress, type PetAnimation, type PetState, type UIGlyphName } from '@pawbit/engine';
 import { AuthForm } from '../lib/AuthForm';
 import {
   ApiError,
@@ -38,27 +13,28 @@ import {
   apiMarkNotificationRead,
   errorText,
 } from '../lib/api';
-import { characterName, estimatePet, petAnimation, stageLabel, warningSentence, warningsFor } from '../lib/estimate';
+import { careAnimation, characterName, estimatePet, petAnimation, stageLabel, warningSentence, warningsFor } from '../lib/estimate';
 import { sendToBackground } from '../lib/messages';
 import { PixelIcon } from '../lib/PixelIcon';
+import { PixelGlyph } from '../lib/PixelGlyph';
 import { PetCanvas } from '../lib/PetCanvas';
-import { itemInfo, roomCss } from '../lib/room';
+import { isNightHour, itemInfo, roomCss } from '../lib/room';
 import { normalizeBase, rawSet, savePrefs, type ExtSnapshot } from '../lib/storage';
 import type { ActionResponse, ChatMessage, FoodEntry, InventoryData, PetDetail } from '../lib/types';
-import { CoinChip, FloatingGains, Logo, Spinner, StatBar, ToastHost, formatCountdown, timeAgo, useNow, useToasts } from '../lib/ui';
+import { CareBurst, CoinChip, FloatingGains, Logo, RoomAtmosphere, Spinner, StatBar, ToastHost, formatCountdown, timeAgo, useNow, useToasts } from '../lib/ui';
 import { useExtensionState } from '../lib/useExtensionState';
 import './sidepanel.css';
 
 type TabId = 'home' | 'chat' | 'bag' | 'quests' | 'alerts' | 'settings';
-type Flash = { anim: PetAnimation; gains: { id: number; text: string }[]; until: number };
+type Flash = { id: number; action: string; anim: PetAnimation; gains: { id: number; text: string }[]; until: number };
 
-const TABS: { id: TabId; label: string; icon: ReactNode }[] = [
-  { id: 'home', label: 'Home', icon: <Heart size={13} /> },
-  { id: 'chat', label: 'Chat', icon: <MessageCircle size={13} /> },
-  { id: 'bag', label: 'Bag', icon: <Package size={13} /> },
-  { id: 'quests', label: 'Quests', icon: <ListChecks size={13} /> },
-  { id: 'alerts', label: 'Alerts', icon: <Bell size={13} /> },
-  { id: 'settings', label: 'Settings', icon: <Settings size={13} /> },
+const TABS: { id: TabId; label: string; icon: UIGlyphName }[] = [
+  { id: 'home', label: 'Home', icon: 'paw' },
+  { id: 'chat', label: 'Chat', icon: 'chat' },
+  { id: 'bag', label: 'Bag', icon: 'bag' },
+  { id: 'quests', label: 'Quests', icon: 'list' },
+  { id: 'alerts', label: 'Alerts', icon: 'bell' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 function Panel() {
@@ -114,26 +90,10 @@ function Panel() {
         push(data.message || 'Not right now.', 'info');
         return;
       }
-      const animMap: Record<string, PetAnimation> = {
-        feed: 'eat',
-        water: 'happy',
-        bathe: 'happy',
-        brush: 'happy',
-        'clean-room': 'happy',
-        medicine: 'happy',
-        pet: 'love',
-        hug: 'love',
-        comfort: 'love',
-        reward: 'happy',
-        play: 'play',
-        train: 'happy',
-        hatch: 'happy',
-        wake: 'idle',
-      };
       const gains: { id: number; text: string }[] = [];
       if (data.xpGained) gains.push({ id: flashId.current++, text: `+${data.xpGained} XP` });
       if (data.coinsGained) gains.push({ id: flashId.current++, text: `+${data.coinsGained} coins` });
-      setFlash({ anim: action === 'sleep' ? 'sleep' : animMap[action] || 'happy', gains, until: Date.now() + 2300 });
+      setFlash({ id: Date.now(), action, anim: careAnimation(action), gains, until: Date.now() + 2300 });
       push(data.message, 'success');
       for (const a of data.achievements || []) push(`${a.name} unlocked (+${a.coins} coins)`, 'achievement', 'Achievement');
       if (data.evolvedTo) push(`${data.pet.name} evolved into ${stageLabel(data.evolvedTo)}!`, 'achievement', 'Evolution');
@@ -229,28 +189,15 @@ function Panel() {
           <div className="row" style={{ gap: 5 }}>
             <CoinChip coins={me.wallet.coins} gems={me.wallet.gems} />
             <button className="icon-btn" title="Sync now" aria-label="Sync now" onClick={() => void sendToBackground({ type: 'SYNC', force: true }).then((r) => (r.ok ? push('Synced with the server.', 'success') : push(r.error || 'Sync failed', 'error')))}>
-              <RefreshCw size={13} />
+              <PixelGlyph name="refresh" size={15} />
             </button>
             <button className="icon-btn" title="Open the PAWBIT website" aria-label="Open the PAWBIT website" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: detail ? `/play/${detail.pet.id}` : '/dashboard' })}>
-              <ExternalLink size={13} />
+              <PixelGlyph name="external" size={15} />
             </button>
             <button className="icon-btn" title="Extension settings" aria-label="Extension settings" onClick={() => void chrome.runtime.openOptionsPage()}>
-              <Settings size={13} />
+              <PixelGlyph name="settings" size={15} />
             </button>
           </div>
-        </div>
-        <div className="tabs" role="tablist">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab ${tab === t.id ? 'tab-active' : ''}`} onClick={() => setTab(t.id)}>
-              {t.icon}
-              {t.label}
-              {t.id === 'alerts' && unread > 0 && (
-                <span className="chip chip-pink" style={{ padding: '0 5px', fontSize: 10 }}>
-                  {unread}
-                </span>
-              )}
-            </button>
-          ))}
         </div>
       </header>
 
@@ -268,7 +215,7 @@ function Panel() {
           <SettingsTab snap={snap} push={push} />
         ) : snap.pets.length === 0 ? (
           <div className="card col center" style={{ alignItems: 'center', padding: '26px 16px' }}>
-            <Sparkles size={26} color="var(--gold)" />
+            <PixelGlyph name="sparkles" size={30} accent="var(--gold)" />
             <h3 style={{ fontSize: 18 }}>No companion yet</h3>
             <p className="small muted">Your first companion is free. Choose one of twelve original friends on the PAWBIT website, then come back here to care for them.</p>
             <button className="btn" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/adopt' })}>
@@ -306,6 +253,18 @@ function Panel() {
           <AlertsTab snap={snap} push={push} />
         )}
       </main>
+
+      <nav className="bottom-nav" role="tablist" aria-label="Extension sections">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`bottom-tab ${tab === t.id ? 'tab-active' : ''}`} onClick={() => setTab(t.id)}>
+            <span className="bottom-tab-icon">
+              <PixelGlyph name={t.icon} size={20} />
+              {t.id === 'alerts' && unread > 0 && <span className="bottom-badge">{unread > 9 ? '9+' : unread}</span>}
+            </span>
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
 
       <ToastHost toasts={toasts} dismiss={dismiss} />
     </div>
@@ -351,9 +310,9 @@ function HomeTab({
   const toy = placed.find((x) => x.info!.category === 'toy');
   const decor = placed.filter((x) => x !== bed && x !== toy && x.info!.category === 'furniture').slice(0, 2);
 
-  const actionBtn = (action: string, label: string, icon: ReactNode, pressed?: boolean, extra: { itemId?: string } = {}) => (
+  const actionBtn = (action: string, label: string, glyph: UIGlyphName, accent: string, pressed?: boolean, extra: { itemId?: string } = {}) => (
     <button key={action + label} className="care-btn" aria-pressed={pressed} disabled={busy} onClick={() => void care(action, extra)}>
-      {icon}
+      <PixelGlyph name={glyph} size={18} accent={accent} />
       {label}
     </button>
   );
@@ -363,6 +322,7 @@ function HomeTab({
       <div className="room">
         <div className="room-wall" style={{ background: room.wall }} />
         <div className="room-floor" style={{ background: room.floor }} />
+        <RoomAtmosphere night={est.sleeping || isNightHour(new Date(now))} wallpaper={detail.habitat?.wallpaper} now={now} />
         {bed?.info && (
           <div className="room-item" style={{ left: '3%', bottom: '16%' }}>
             <PixelIcon icon={bed.info.icon} palette={bed.info.palette} size={62} />
@@ -399,10 +359,11 @@ function HomeTab({
             equipped={p.equipped || detail.equipped || []}
             animation={anim}
             sleeping={est.sleeping}
-            size={178}
+            size={204}
             title={`${est.name}, your ${characterName(est.characterId)} companion`}
           />
         </div>
+        {flash && <CareBurst burst={{ id: flash.id, action: flash.action }} />}
         {flash && flash.gains.length > 0 && <FloatingGains items={flash.gains} />}
         <div className="room-plate">
           <div>
@@ -427,7 +388,7 @@ function HomeTab({
                   {ready ? 'Ready to hatch!' : `Hatching in ${formatCountdown(left)}`}
                 </span>
                 <button className={`btn ${ready ? '' : 'btn-secondary'}`} disabled={!ready || busy} onClick={() => void care('hatch')}>
-                  {busy ? <Spinner /> : <Sparkles size={14} />} Hatch now
+                  {busy ? <Spinner /> : <PixelGlyph name="sparkles" size={15} accent="var(--gold)" />} Hatch now
                 </button>
               </>
             );
@@ -484,22 +445,22 @@ function HomeTab({
           <div>
             <div className="section-title">Care</div>
             <div className="actions-grid" style={{ marginTop: 6 }}>
-              <button className="care-btn" aria-pressed={feedOpen} disabled={busy} onClick={() => setFeedOpen((v) => !v)}>
-                <Utensils size={16} color="#FFB84D" /> Feed
+              <button className="care-btn care-btn-primary" aria-pressed={feedOpen} disabled={busy} onClick={() => setFeedOpen((v) => !v)}>
+                <PixelGlyph name="food" size={18} accent="#FFB84D" /> Feed
               </button>
-              {actionBtn('water', 'Water', <Droplets size={16} color="#7FD8FF" />)}
-              {actionBtn('pet', 'Pet', <Heart size={16} color="#FF8FB8" />)}
-              {actionBtn('hug', 'Hug', <HeartHandshake size={16} color="#FF8FB8" />)}
-              {actionBtn('play', 'Play', <Gamepad2 size={16} color="#FFE066" />)}
-              {actionBtn('train', 'Train', <Dumbbell size={16} color="#C9B8FF" />)}
-              {actionBtn('bathe', 'Bathe', <Bath size={16} color="#7FD8FF" />)}
-              {actionBtn('brush', 'Brush', <Brush size={16} color="#C9B8FF" />)}
-              {actionBtn('clean-room', 'Tidy room', <Sparkles size={16} color="#6FE7C8" />)}
-              {actionBtn(est.sleeping ? 'wake' : 'sleep', est.sleeping ? 'Wake up' : 'Sleep', est.sleeping ? <Sun size={16} color="#FFE066" /> : <Moon size={16} color="#C9B8FF" />)}
-              {actionBtn('reward', 'Reward', <Star size={16} color="#FFE066" />)}
-              {actionBtn('comfort', 'Comfort', <Smile size={16} color="#6FE7C8" />)}
+              {actionBtn('water', 'Water', 'water', '#7FD8FF')}
+              {actionBtn('pet', 'Pet', 'heart', '#FF8FB8')}
+              {actionBtn('hug', 'Hug', 'heart', '#FF8FB8')}
+              {actionBtn('play', 'Play', 'play', '#FFE066')}
+              {actionBtn('train', 'Train', 'evolve', '#C9B8FF')}
+              {actionBtn('bathe', 'Bathe', 'bath', '#7FD8FF')}
+              {actionBtn('brush', 'Brush', 'brush', '#C9B8FF')}
+              {actionBtn('clean-room', 'Tidy room', 'sparkles', '#6FE7C8')}
+              {actionBtn(est.sleeping ? 'wake' : 'sleep', est.sleeping ? 'Wake up' : 'Sleep', est.sleeping ? 'sun' : 'moon', '#FFE066')}
+              {actionBtn('reward', 'Reward', 'gift', '#FFE066')}
+              {actionBtn('comfort', 'Comfort', 'heart', '#6FE7C8')}
               {(est.sick || medicineQty > 0 || vitaminsQty > 0) &&
-                actionBtn('medicine', est.sick ? 'Medicine' : medId === 'medicine' ? 'Care Drops' : 'Vitamins', <Pill size={16} color="#FF7A6B" />, undefined, { itemId: medId })}
+                actionBtn('medicine', est.sick ? 'Medicine' : medId === 'medicine' ? 'Care Drops' : 'Vitamins', 'health', '#FF8FB8', undefined, { itemId: medId })}
             </div>
             <p className="tiny faint" style={{ marginTop: 6 }}>
               Care actions update your real pet on the server. Energy is restored by sleep; hygiene, hunger and thirst change over time.
@@ -508,7 +469,7 @@ function HomeTab({
 
           <div className="row" style={{ gap: 6 }}>
             <button className="btn btn-secondary btn-sm grow" onClick={() => onOpenTab('chat')}>
-              <MessageCircle size={13} /> Talk to {est.name}
+              <PixelGlyph name="chat" size={15} accent="#6FE7C8" /> Talk to {est.name}
             </button>
             <button className="btn btn-secondary btn-sm grow" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: `/play/${p.id}/diary` })}>
               <ExternalLink size={13} /> Diary

@@ -9,6 +9,7 @@ const Auth = lazy(() => import('./pages/Auth'));
 const Info = lazy(() => import('./pages/Info'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Pets = lazy(() => import('./pages/Pets'));
+const Album = lazy(() => import('./pages/Album'));
 const Adopt = lazy(() => import('./pages/Adopt'));
 const PetPlay = lazy(() => import('./pages/PetPlay'));
 const PetCare = lazy(() => import('./pages/PetCare'));
@@ -96,6 +97,7 @@ export default function App() {
           >
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/pets" element={<Pets />} />
+            <Route path="/album" element={<Album />} />
             <Route path="/adopt" element={<Adopt />} />
             <Route path="/play/:petId" element={<PetPlay />} />
             <Route path="/play/:petId/status" element={<PetCare mode="status" />} />

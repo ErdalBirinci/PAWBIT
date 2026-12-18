@@ -12,10 +12,10 @@
 }
 
 .popup-root {
-  padding: 12px;
+  padding: 10px 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   position: relative;
 }
 
@@ -35,14 +35,15 @@
   position: relative;
   padding: 0;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 .pet-stage {
   position: relative;
-  height: 148px;
+  height: 178px;
   overflow: hidden;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 2px solid var(--pixel-edge);
+  background: #1b1545;
 }
 
 .pet-stage-wall {
@@ -53,40 +54,41 @@
 .pet-stage-floor {
   position: absolute;
   inset: 70% 0 0 0;
-  border-top: 2px solid rgba(0, 0, 0, 0.2);
+  border-top: 2px solid rgba(0, 0, 0, 0.24);
 }
 
 .pet-stage-pet {
   position: absolute;
-  left: 50%;
+  /* PetCanvas is 136px wide; avoid translateX so the bounce keyframes can animate transform safely. */
+  left: calc(50% - 68px);
   bottom: 2px;
-  transform: translateX(-50%);
-  z-index: 2;
-  filter: drop-shadow(0 8px 10px rgba(6, 3, 20, 0.4));
+  z-index: 4;
+  filter: drop-shadow(0 10px 12px rgba(6, 3, 20, 0.45));
 }
 
 .pet-stage-mood {
   position: absolute;
   top: 8px;
   right: 8px;
-  z-index: 3;
+  z-index: 5;
 }
 
 .pet-stage-name {
   position: absolute;
   top: 8px;
   left: 8px;
-  z-index: 3;
+  z-index: 5;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 3px;
 }
 
 .pet-name {
   font-family: 'Fredoka', 'Segoe UI', sans-serif;
   font-weight: 700;
-  font-size: 16px;
-  text-shadow: 0 2px 6px rgba(6, 3, 20, 0.7);
+  font-size: 15px;
+  text-shadow: 1px 1px 0 var(--pixel-edge), 0 2px 6px rgba(6, 3, 20, 0.8);
   color: #fff;
 }
 
@@ -103,10 +105,30 @@
   gap: 7px 12px;
 }
 
+.action-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border: 2px solid var(--border-strong);
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(40, 31, 92, 0.72), rgba(22, 16, 52, 0.78));
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+}
+
+.action-dock-title {
+  font-family: 'Silkscreen', 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 2px;
+}
+
 .action-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 7px;
 }
 
 .action-btn {
@@ -114,23 +136,57 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 8px 6px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  min-height: 46px;
+  padding: 10px 6px;
+  border-radius: 9px;
+  border: 2px solid var(--border-strong);
+  background: var(--surface-2);
   color: var(--text);
   font-weight: 800;
-  font-size: 12px;
-  transition: background 0.14s ease, transform 0.14s ease, border-color 0.14s ease;
+  font-size: 11.5px;
+  box-shadow: 0 3px 0 var(--pixel-shadow);
+  transition: background 0.12s ease, transform 0.1s ease, border-color 0.12s ease, box-shadow 0.1s ease;
 }
 .action-btn:hover:not(:disabled) {
   background: var(--surface-3);
-  border-color: var(--border-strong);
+  border-color: var(--lav);
   transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--pixel-shadow);
+}
+.action-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--pixel-shadow);
+}
+.action-btn-primary {
+  background: linear-gradient(180deg, #7555ee, #5836c9);
+  border-color: var(--pixel-edge);
+  color: #fff;
 }
 .action-btn[aria-pressed='true'] {
-  border-color: var(--primary);
-  background: rgba(139, 108, 255, 0.22);
+  border-color: var(--gold);
+  background: rgba(139, 108, 255, 0.28);
+}
+
+.food-picker {
+  border-width: 2px;
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+}
+
+.food-row {
+  border-radius: 8px;
+}
+
+.popup-header {
+  padding: 0 2px;
+}
+
+.auth-wrap {
+  padding: 14px;
+}
+
+.skeleton {
+  border-radius: 8px;
 }
 
 .food-picker {
@@ -191,4 +247,14 @@
   100% {
     background-position: -200% 0;
   }
+}
+
+.food-picker {
+  border-width: 2px;
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+}
+
+.skeleton {
+  border-radius: 8px;
 }

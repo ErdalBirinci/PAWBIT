@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Heart, Menu, Moon, PawPrint, Sun, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
+import { PixelGlyph } from './PixelGlyph';
 import { useApp } from '../lib/store';
 import { LOCALES, type Locale } from '../lib/i18n';
 
@@ -54,8 +55,8 @@ export function PublicHeader() {
     >
       <div className="pw-container flex items-center justify-between h-[68px] gap-3">
         <Link to="/" className="flex items-center gap-2.5 shrink-0" aria-label="PAWBIT home">
-          <span className="w-9 h-9 rounded-xl grid place-items-center" style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-2))', boxShadow: '0 8px 20px -8px rgba(139,108,255,.8)' }}>
-            <PawPrint size={19} color="#fff" />
+          <span className="w-9 h-9 rounded-lg grid place-items-center" style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-2))', border: '2px solid var(--pixel-edge)', boxShadow: '2px 2px 0 var(--pixel-shadow)' }}>
+            <PixelGlyph name="paw" size={20} accent="#fff" />
           </span>
           <span className="font-pixel text-[16px] tracking-wider">PAWBIT</span>
         </Link>
@@ -84,7 +85,7 @@ export function PublicHeader() {
             </select>
           </div>
           <button className="pw-icon-btn !w-9 !h-9" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            {theme === 'dark' ? <PixelGlyph name="sun" size={17} /> : <PixelGlyph name="moon" size={17} />}
           </button>
           {me ? (
             <div className="hidden sm:block">
@@ -101,7 +102,7 @@ export function PublicHeader() {
               </div>
               <div className="hidden sm:block">
                 <Link to="/register" className="pw-btn pw-btn-sm">
-                  <Heart size={14} /> {t('nav.start')}
+                  <PixelGlyph name="heart" size={15} /> {t('nav.start')}
                 </Link>
               </div>
             </>
@@ -155,8 +156,8 @@ export function PublicFooter() {
         <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(4,1fr)]">
           <div>
             <Link to="/" className="flex items-center gap-2.5 mb-3">
-              <span className="w-9 h-9 rounded-xl grid place-items-center" style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-2))' }}>
-                <PawPrint size={19} color="#fff" />
+              <span className="w-9 h-9 rounded-lg grid place-items-center" style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-2))', border: '2px solid var(--pixel-edge)' }}>
+                <PixelGlyph name="paw" size={20} accent="#fff" />
               </span>
               <span className="font-pixel text-[16px] tracking-wider">PAWBIT</span>
             </Link>

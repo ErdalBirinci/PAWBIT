@@ -1,7 +1,7 @@
 // Lightweight CSS backgrounds for the pet's room in the extension UI. The full
 // pixel-art room lives on the website; the extension uses the same wallpaper and
 // flooring ids for a consistent look.
-import { FOODS, getItem } from '@pawbit/engine';
+import { FOODS, getItem, type Season } from '@pawbit/engine';
 
 export const WALL_STYLES: Record<string, string> = {
   'wall-starlight':
@@ -30,6 +30,20 @@ export function roomCss(wallpaper?: string, flooring?: string): { wall: string; 
     floor: FLOOR_STYLES[flooring || 'floor-wood'] || FLOOR_STYLES['floor-wood'],
   };
 }
+
+export type RoomSeason = Season;
+
+export function isNightHour(date = new Date()): boolean {
+  const hour = date.getHours();
+  return hour >= 21 || hour < 6;
+}
+
+export const SEASON_AMBIENT: Record<RoomSeason, { glyph: string; count: number }> = {
+  winter: { glyph: '✦', count: 5 },
+  spring: { glyph: '✿', count: 4 },
+  summer: { glyph: '✧', count: 4 },
+  autumn: { glyph: '❦', count: 4 },
+};
 
 export function itemInfo(id: string): { name: string; icon: string; palette: readonly string[]; category: string } | null {
   try {

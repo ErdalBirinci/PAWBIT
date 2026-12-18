@@ -10,4 +10,5 @@ export * from './simulation';
 export * from './ai';
 export * from './diary';
 export * from './art';
+export * from './seasons';
 export * from './legal';

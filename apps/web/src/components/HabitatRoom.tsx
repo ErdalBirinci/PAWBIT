@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { getItem, type PetAnimation, type Stage } from '@pawbit/engine';
+import { getItem, seasonForDate, type PetAnimation, type Season, type Stage } from '@pawbit/engine';
 import { PetCanvas } from './PetCanvas';
 import { PixelIcon } from './PixelIcon';
 
@@ -74,6 +74,8 @@ export interface RoomPet {
   animation?: PetAnimation;
 }
 
+export type RoomSeason = Season;
+
 const DECOR_ANCHORS: CSSProperties[] = [
   { left: '5%', bottom: '16%' },
   { right: '5%', bottom: '14%' },
@@ -83,16 +85,24 @@ const DECOR_ANCHORS: CSSProperties[] = [
   { right: '8%', top: '10%' },
 ];
 
+const SEASON_PARTICLES: Record<RoomSeason, { glyph: string; count: number; className: string }> = {
+  winter: { glyph: '✦', count: 7, className: 'pw-snow' },
+  spring: { glyph: '✿', count: 5, className: 'pw-petal' },
+  summer: { glyph: '✧', count: 5, className: 'pw-firefly' },
+  autumn: { glyph: '❦', count: 5, className: 'pw-leaf' },
+};
+
 /**
- * The pet's living room. Renders wallpaper, flooring and placed furniture with
- * the live animated pet in the centre. Used on the play page, dashboard and
- * friend visits.
+ * The pet's living room. Renders wallpaper, flooring, layered furniture,
+ * seasonal ambience, day/night lighting and the live animated pet at the centre.
+ * Used on the play page, dashboard, visits and the landing preview.
  */
 export function HabitatRoom({
   habitat,
   pet,
   petSize = 190,
   night = false,
+  season,
   className = '',
   style,
   showPet = true,
@@ -103,6 +113,7 @@ export function HabitatRoom({
   pet?: RoomPet | null;
   petSize?: number;
   night?: boolean;
+  season?: RoomSeason;
   className?: string;
   style?: CSSProperties;
   showPet?: boolean;
@@ -118,29 +129,56 @@ export function HabitatRoom({
   const decor = placed.filter((x) => x.item!.slot === 'decor');
   const windowItem = decor.find((x) => x.item!.subtype === 'window');
   const otherDecor = decor.filter((x) => x !== windowItem);
+  const hasLamp = placed.some((x) => /lamp|lantern|light/i.test(x.id));
+  const activeSeason = season || seasonForDate();
+  const particles = SEASON_PARTICLES[activeSeason];
+  const showSeasonal = !['wall-holiday', 'wall-winter', 'wall-spooky', 'wall-forest'].includes(habitat.wallpaper);
 
   return (
     <div
-      className={`pw-room ${className}`}
+      className={`pw-room pw-season-${activeSeason} ${night ? 'is-night' : 'is-day'} ${className}`}
       style={{ width: '100%', aspectRatio: '16 / 10', minHeight: 250, minWidth: 0, background: '#1b1545', ...style }}
       data-wallpaper={habitat.wallpaper}
       data-flooring={habitat.flooring}
+      data-season={activeSeason}
     >
       <div className="pw-room-wall" style={wall} />
       <div className="pw-room-floor" style={floor} />
       {habitat.wallpaper === 'wall-starlight' && <div className="pw-starfield" style={{ height: '66%' }} />}
 
+      {/* Daylight beam or night ambience */}
+      <div className="pw-room-light" aria-hidden />
+      {night && (
+        <div className="pw-room-night" aria-hidden>
+          <span className="pw-room-moon" />
+          <span className="pw-star pw-star-a" />
+          <span className="pw-star pw-star-b" />
+          <span className="pw-star pw-star-c" />
+        </div>
+      )}
+      {hasLamp && <div className="pw-room-lampglow" aria-hidden />}
+
+      {/* Seasonal wall garland */}
+      {showSeasonal && (
+        <div className="pw-room-garland" aria-hidden>
+          {Array.from({ length: 14 }).map((_, i) => (
+            <span key={i} style={{ animationDelay: `${(i % 5) * 0.35}s` }} />
+          ))}
+        </div>
+      )}
+
       {/* Window */}
       {windowItem?.item && (
-        <div style={{ position: 'absolute', right: '8%', top: '9%', zIndex: 1 }} title={windowItem.item.name}>
+        <div className="pw-room-window" style={{ position: 'absolute', right: '8%', top: '9%', zIndex: 1 }} title={windowItem.item.name}>
+          <span className="pw-room-window-glow" aria-hidden />
           <PixelIcon icon={windowItem.item.icon} palette={windowItem.item.palette} size={74} />
         </div>
       )}
 
       {/* Rug under the pet */}
       {rug?.item && (
-        <div style={{ position: 'absolute', left: '50%', bottom: '1%', transform: 'translateX(-50%)', zIndex: 1, opacity: 0.95 }} title={rug.item.name}>
-          <PixelIcon icon={rug.item.icon} palette={rug.item.palette} size={Math.min(170, petSize + 10)} />
+        <div className="pw-room-rug" style={{ position: 'absolute', left: '50%', bottom: '1%', transform: 'translateX(-50%)', zIndex: 1, opacity: 0.95 }} title={rug.item.name}>
+          <PixelIcon icon={rug.item.icon} palette={rug.item.palette} size={Math.min(190, petSize + 24)} />
         </div>
       )}
 
@@ -168,32 +206,50 @@ export function HabitatRoom({
         );
       })}
 
-      {/* Pet */}
+      {/* Spotlight and pet */}
       {showPet && pet && (
-        <div
-          style={{
-            position: 'absolute',
-            left: '50%',
-            bottom: '9%',
-            transform: 'translateX(-50%)',
-            zIndex: 4,
-            filter: 'drop-shadow(0 12px 16px rgba(8, 4, 24, 0.35))',
-          }}
-        >
-          <PetCanvas
-            characterId={pet.characterId}
-            stage={pet.stage}
-            branchId={pet.branch}
-            equipped={pet.equipped}
-            sleeping={pet.sleeping}
-            animation={pet.animation}
-            size={petSize}
-            title={pet.characterId}
-          />
-        </div>
+        <>
+          <div className="pw-room-spotlight" aria-hidden />
+          <div
+            className="pw-room-pet"
+            style={{
+              position: 'absolute',
+              left: '50%',
+              bottom: '7%',
+              transform: 'translateX(-50%)',
+              zIndex: 4,
+            }}
+          >
+            <PetCanvas
+              characterId={pet.characterId}
+              stage={pet.stage}
+              branchId={pet.branch}
+              equipped={pet.equipped}
+              sleeping={pet.sleeping}
+              animation={pet.animation}
+              size={petSize}
+              title={pet.characterId}
+            />
+          </div>
+        </>
       )}
 
-      {night && <div className="pw-room-night" />}
+      {/* Season particles and foreground layer */}
+      {showSeasonal && (
+        <div className={`pw-room-ambient ${particles.className}`} aria-hidden>
+          {Array.from({ length: particles.count }).map((_, i) => (
+            <span key={i} style={{ left: `${8 + ((i * 37) % 84)}%`, animationDelay: `${(i * 0.71) % 4}s`, animationDuration: `${5 + (i % 4)}s` }}>
+              {particles.glyph}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="pw-room-foreground" aria-hidden>
+        <span className="pw-room-plant" />
+        <span className="pw-room-tuft pw-room-tuft-a" />
+        <span className="pw-room-tuft pw-room-tuft-b" />
+      </div>
+
       <div className="pw-room-vignette" />
       {overlay}
       {children}

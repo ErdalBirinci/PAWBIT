@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, Heart, Home, Lock, PartyPopper, Sparkles, Star, Utensils } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, Heart, Home, Lock, Sparkles, Star, Utensils } from 'lucide-react';
 import type { CharacterConfig } from '@pawbit/engine';
 import { api, errorMessage } from '../lib/api';
 import { useApp } from '../lib/store';
 import { Confetti, ErrorBox, PageHeader, PageLoader, Pill, Spinner } from '../components/ui';
+import { AdoptScene } from '../components/AdoptScene';
+import { PixelGlyph } from '../components/PixelGlyph';
 import { PetCanvas } from '../components/PetCanvas';
 
 interface Option {
@@ -18,6 +20,30 @@ interface OptionsData {
 }
 
 const RARITY_TONE: Record<string, 'default' | 'pink' | 'mint' | 'gold' | 'lav'> = { common: 'default', rare: 'lav', epic: 'pink', legendary: 'gold' };
+
+const ADOPT_STEPS = ['Choose', 'Name', 'Hatch'] as const;
+
+function AdoptSteps({ step }: { step: 1 | 2 | 3 }) {
+  return (
+    <ol className="pw-adopt-steps mb-4 list-none p-0" aria-label="Adoption progress">
+      {ADOPT_STEPS.map((label, i) => {
+        const n = (i + 1) as 1 | 2 | 3;
+        const done = n < step;
+        const active = n === step;
+        return (
+          <li
+            key={label}
+            className={`pw-adopt-step ${active ? 'pw-adopt-step-active' : ''} ${done ? 'pw-adopt-step-done' : ''}`}
+            aria-current={active ? 'step' : undefined}
+          >
+            {done ? <PixelGlyph name="check" size={12} accent="var(--mint)" /> : <span>{n}</span>}
+            {label}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export default function Adopt() {
   const { refresh, toast, track } = useApp();
@@ -117,50 +143,86 @@ export default function Adopt() {
   // ── Step 3: adoption ceremony ───────────────────────────────────
   if (step === 3 && adopted && selected) {
     return (
-      <div className="pw-page max-w-2xl mx-auto">
+      <div className="pw-page max-w-5xl mx-auto">
         <Confetti count={60} />
-        <div className="pw-card p-6 sm:p-10 text-center relative overflow-hidden">
-          <div className="absolute inset-0 opacity-60 pointer-events-none" style={{ background: `radial-gradient(circle at 50% 30%, ${selected.character.palette.accent}44, transparent 60%)` }} aria-hidden />
-          <div className="relative">
-            <p className="pw-eyebrow mb-2 flex items-center justify-center gap-1.5">
-              <PartyPopper size={13} /> Adoption ceremony
-            </p>
-            <h1 className="font-display font-semibold text-3xl sm:text-4xl">
-              Welcome home, <span className="pw-gradient-text">{adopted.pet.name}</span>!
-            </h1>
-            <p className="pw-muted mt-3 max-w-md mx-auto">
-              {adopted.pet.name} the {selected.character.species} is settling into a cozy egg. It will hatch in about 20 seconds — stay close and say hello!
-            </p>
-            <div className="relative mx-auto my-6 w-[230px] h-[230px] grid place-items-center">
-              <div className="absolute inset-0 rounded-full pw-anim-pulse" style={{ background: `radial-gradient(circle, ${selected.character.palette.accent}55, transparent 68%)` }} aria-hidden />
-              <div className="pw-anim-bob">
-                <PetCanvas characterId={selected.character.id} stage="egg" size={200} title={`${adopted.pet.name}'s egg`} />
+        <AdoptSteps step={3} />
+        <div className="grid lg:grid-cols-[1.05fr_0.95fr] gap-5 items-start">
+          <AdoptScene
+            character={selected.character}
+            petName={adopted.pet.name}
+            stage="egg"
+            badge="Hatching soon"
+            bubble={`Crack… ${adopted.pet.name}'s egg is wobbling!`}
+          >
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {[
+                { glyph: 'water' as const, label: 'Give water', text: 'Fresh and cool' },
+                { glyph: 'food' as const, label: 'Feed a snack', text: 'From your bag' },
+                { glyph: 'play' as const, label: 'Play together', text: 'A quick game' },
+              ].map((s, i) => (
+                <div key={s.label} className="pw-panel p-2.5 flex flex-col items-center gap-1">
+                  <span className="w-7 h-7 rounded-lg grid place-items-center" style={{ background: 'var(--surface-3)', border: '2px solid var(--border)' }}>
+                    <PixelGlyph name={s.glyph} size={16} accent={i === 0 ? 'var(--sky)' : i === 1 ? 'var(--gold)' : 'var(--pink)'} />
+                  </span>
+                  <span className="text-[11px] font-extrabold leading-tight">{s.label}</span>
+                  <span className="text-[10px] pw-faint">{s.text}</span>
+                </div>
+              ))}
+            </div>
+          </AdoptScene>
+
+          <div className="pw-card p-6 sm:p-8 text-center relative overflow-hidden">
+            <div className="absolute inset-0 opacity-50 pointer-events-none" style={{ background: `radial-gradient(circle at 50% 20%, ${selected.character.palette.accent}33, transparent 62%)` }} aria-hidden />
+            <div className="relative">
+              <p className="pw-eyebrow mb-2 flex items-center justify-center gap-1.5">
+                <PixelGlyph name="sparkles" size={14} accent="var(--gold)" /> Adoption ceremony
+              </p>
+              <h1 className="font-display font-semibold text-3xl sm:text-4xl">
+                Welcome home, <span className="pw-gradient-text">{adopted.pet.name}</span>!
+              </h1>
+              <p className="pw-muted mt-3 max-w-md mx-auto">
+                {adopted.pet.name} the {selected.character.species} is settling into a cozy egg. It will hatch in about 20 seconds — stay close and say hello!
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 my-5">
+                <Pill tone="lav"><Sparkles size={12} /> {selected.character.ability.name}</Pill>
+                <Pill tone="pink"><Heart size={12} /> {selected.character.personality[0]}</Pill>
+                <Pill tone="gold">Egg stage</Pill>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2 mb-6">
-              <Pill tone="lav"><Sparkles size={12} /> {selected.character.ability.name}</Pill>
-              <Pill tone="pink"><Heart size={12} /> {selected.character.personality[0]}</Pill>
-              <Pill tone="gold">Egg stage</Pill>
-            </div>
-            {(adopted.unlocked || []).length > 0 && (
-              <div className="pw-panel p-4 text-left mb-6">
-                <p className="pw-eyebrow mb-2">Unlocked</p>
-                <div className="space-y-2">
-                  {adopted.unlocked.map((a: any) => (
-                    <div key={a.id} className="flex items-center justify-between gap-3 text-sm">
-                      <span className="font-bold flex items-center gap-2">
-                        <Star size={14} className="text-[var(--gold)]" /> {a.name}
-                      </span>
-                      <span className="pw-chip pw-chip-gold">+{a.coins} coins · +{a.xp} XP{a.gems ? ` · +${a.gems} gems` : ''}</span>
-                    </div>
+              <div className="pw-panel p-3.5 text-left mb-5">
+                <p className="pw-eyebrow mb-2">Your first moments together</p>
+                <div className="space-y-2 text-sm">
+                  {[
+                    'Open the room and watch the egg hatch.',
+                    'Complete three tiny care steps: water, snack and play.',
+                    'Watch your new friend react and grow closer to you.',
+                  ].map((line, i) => (
+                    <p key={line} className="flex gap-2 pw-muted">
+                      <span className="w-5 h-5 shrink-0 grid place-items-center rounded-md text-[10px] font-pixel" style={{ background: 'var(--surface-3)', color: 'var(--lav)', border: '1px solid var(--border)' }}>{i + 1}</span>
+                      {line}
+                    </p>
                   ))}
                 </div>
               </div>
-            )}
-            <button className="pw-btn pw-btn-lg" onClick={() => navigate(`/play/${adopted.pet.id}?welcome=1`)}>
-              <Home size={18} /> Open {adopted.pet.name}'s room <ArrowRight size={17} />
-            </button>
-            <p className="text-xs pw-faint mt-4">A short onboarding tour starts when you open the room.</p>
+              {(adopted.unlocked || []).length > 0 && (
+                <div className="pw-panel p-3.5 text-left mb-5">
+                  <p className="pw-eyebrow mb-2">Unlocked</p>
+                  <div className="space-y-2">
+                    {adopted.unlocked.map((a: any) => (
+                      <div key={a.id} className="flex items-center justify-between gap-3 text-sm">
+                        <span className="font-bold flex items-center gap-2">
+                          <Star size={14} className="text-[var(--gold)]" /> {a.name}
+                        </span>
+                        <span className="pw-chip pw-chip-gold">+{a.coins} coins · +{a.xp} XP{a.gems ? ` · +${a.gems} gems` : ''}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <button className="pw-btn pw-btn-lg w-full" onClick={() => navigate(`/play/${adopted.pet.id}?welcome=1`)}>
+                <Home size={18} /> Open {adopted.pet.name}'s room <ArrowRight size={17} />
+              </button>
+              <p className="text-xs pw-faint mt-4">A short, three-step care guide starts when you open the room.</p>
+            </div>
           </div>
         </div>
       </div>
@@ -171,25 +233,25 @@ export default function Adopt() {
   if (step === 2 && selected) {
     const c = selected.character;
     return (
-      <div className="pw-page max-w-4xl mx-auto">
-        <button className="pw-btn pw-btn-ghost pw-btn-sm mb-4" onClick={() => setStep(1)}>
+      <div className="pw-page max-w-5xl mx-auto">
+        <button className="pw-btn pw-btn-ghost pw-btn-sm mb-3" onClick={() => setStep(1)}>
           <ChevronLeft size={16} /> Back to gallery
         </button>
-        <div className="grid md:grid-cols-[1fr_1.1fr] gap-5">
-          <div className="pw-card p-6 text-center relative overflow-hidden" style={{ background: `radial-gradient(circle at 50% 35%, ${c.palette.accent}33, transparent 62%), var(--card-grad)` }}>
-            <p className="pw-eyebrow mb-2">Your chosen companion</p>
-            <div className="grid place-items-center min-h-[230px]">
-              <PetCanvas characterId={c.id} stage="baby" animation="happy" size={210} title={c.name} />
-            </div>
-            <h2 className="font-display font-semibold text-3xl mt-2">{c.name}</h2>
-            <p className="pw-muted text-sm">{c.title}</p>
-            <div className="flex flex-wrap justify-center gap-1.5 mt-4">
+        <AdoptSteps step={2} />
+        <div className="grid md:grid-cols-[1.02fr_1fr] gap-5 items-start">
+          <AdoptScene
+            character={c}
+            petName={name}
+            stage="baby"
+            bubble={name.trim() ? `Hello! I can't wait to be ${name.trim()}!` : `${c.name} is waiting for a name…`}
+          >
+            <div className="flex flex-wrap justify-center gap-1.5">
               <Pill tone={RARITY_TONE[c.rarity]} className="capitalize">{c.rarity}</Pill>
               <Pill tone="lav"><Sparkles size={11} /> {c.ability.name}</Pill>
               <Pill tone="pink">{'♥'.repeat(c.difficulty)} care</Pill>
             </div>
-            <p className="pw-muted text-sm mt-4 leading-relaxed">{c.bio}</p>
-          </div>
+            <p className="pw-muted text-sm mt-3 text-center leading-relaxed">{c.bio}</p>
+          </AdoptScene>
 
           <div className="pw-card p-6 sm:p-7">
             <p className="pw-eyebrow mb-2">Step 2 of 3</p>
@@ -268,6 +330,7 @@ export default function Adopt() {
           </>
         }
       />
+      <AdoptSteps step={1} />
 
       {slotsFull && (
         <div className="pw-card p-4 mb-5 flex flex-col sm:flex-row items-start sm:items-center gap-3 justify-between" style={{ borderColor: 'rgba(255,209,102,.4)' }}>

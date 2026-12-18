@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getCharacter, type PetAnimation } from '@pawbit/engine';
-import { Bell, ChevronRight, Droplets, Heart, LogOut, Moon, RefreshCw, Settings, Smile, Soup, Sparkles, Star, Utensils } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { AuthForm } from '../lib/AuthForm';
-import { characterName, estimatePet, petAnimation, stageLabel, warningSentence, warningsFor } from '../lib/estimate';
+import { careAnimation, characterName, estimatePet, petAnimation, stageLabel, warningSentence, warningsFor } from '../lib/estimate';
 import { sendToBackground } from '../lib/messages';
 import { PixelIcon } from '../lib/PixelIcon';
 import { PetCanvas } from '../lib/PetCanvas';
-import { roomCss } from '../lib/room';
+import { isNightHour, roomCss } from '../lib/room';
+import { PixelGlyph } from '../lib/PixelGlyph';
 import { rawSet, type ExtSnapshot } from '../lib/storage';
 import type { ActionResponse, FoodEntry } from '../lib/types';
-import { CoinChip, FloatingGains, Logo, StatBar, ToastHost, formatCountdown, timeAgo, useNow, useToasts } from '../lib/ui';
+import { CareBurst, CoinChip, FloatingGains, Logo, RoomAtmosphere, StatBar, ToastHost, formatCountdown, timeAgo, useNow, useToasts } from '../lib/ui';
 import { useExtensionState } from '../lib/useExtensionState';
 import './popup.css';
 
-type Flash = { anim: PetAnimation; gains: { id: number; text: string }[]; until: number };
+type Flash = { id: number; action: string; anim: PetAnimation; gains: { id: number; text: string }[]; until: number };
 
 async function openPanelOnTab(tab: string) {
   await rawSet({ panelTab: tab });
@@ -81,26 +82,10 @@ function Popup() {
         push(data.message || 'Not right now.', 'info');
         return;
       }
-      const animMap: Record<string, PetAnimation> = {
-        feed: 'eat',
-        water: 'happy',
-        bathe: 'happy',
-        brush: 'happy',
-        'clean-room': 'happy',
-        medicine: 'happy',
-        pet: 'love',
-        hug: 'love',
-        comfort: 'love',
-        reward: 'happy',
-        play: 'play',
-        train: 'happy',
-        hatch: 'happy',
-        wake: 'idle',
-      };
       const gains: { id: number; text: string }[] = [];
       if (data.xpGained) gains.push({ id: flashId.current++, text: `+${data.xpGained} XP` });
       if (data.coinsGained) gains.push({ id: flashId.current++, text: `+${data.coinsGained} coins` });
-      setFlash({ anim: action === 'sleep' ? 'sleep' : animMap[action] || 'happy', gains, until: Date.now() + 2200 });
+      setFlash({ id: Date.now(), action, anim: careAnimation(action), gains, until: Date.now() + 2200 });
       push(data.message, 'success');
       for (const a of data.achievements || []) push(`${a.name} unlocked (+${a.coins} coins)`, 'achievement', 'Achievement');
       if (data.evolvedTo) push(`${data.pet.name} evolved into ${stageLabel(data.evolvedTo)}!`, 'achievement', 'Evolution');
@@ -142,11 +127,11 @@ function Popup() {
           {me && <CoinChip coins={me.wallet.coins} gems={me.wallet.gems} />}
           {me && (
             <button className="icon-btn" title="Sync now" aria-label="Sync now" onClick={() => void sendToBackground({ type: 'SYNC', force: true }).then((r) => (r.ok ? undefined : push(r.error || 'Sync failed', 'error')))}>
-              <RefreshCw size={14} />
+              <PixelGlyph name="refresh" size={15} />
             </button>
           )}
           <button className="icon-btn" title="Extension settings" aria-label="Extension settings" onClick={() => void chrome.runtime.openOptionsPage()}>
-            <Settings size={14} />
+            <PixelGlyph name="settings" size={15} />
           </button>
         </div>
       </header>
@@ -174,7 +159,7 @@ function Popup() {
 
           {snap.pets.length === 0 && (
             <div className="card col center" style={{ alignItems: 'center', padding: '18px 14px' }}>
-              <Sparkles size={22} color="var(--gold)" />
+              <PixelGlyph name="sparkles" size={26} accent="var(--gold)" />
               <h3 className="popup-title">No companion yet</h3>
               <p className="small muted">Your first companion is free. Pick one of twelve friends on the PAWBIT website and bring them here.</p>
               <button className="btn" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/adopt' })}>
@@ -201,6 +186,7 @@ function Popup() {
                 <div className="pet-stage">
                   <div className="pet-stage-wall" style={{ background: roomCss(detail.habitat?.wallpaper, detail.habitat?.flooring).wall }} />
                   <div className="pet-stage-floor" style={{ background: roomCss(detail.habitat?.wallpaper, detail.habitat?.flooring).floor }} />
+                  <RoomAtmosphere night={est.sleeping || isNightHour(new Date(now))} wallpaper={detail.habitat?.wallpaper} now={now} />
                   <div className="pet-stage-name">
                     <span className="pet-name">{est.name}</span>
                     <span className="row" style={{ gap: 4 }}>
@@ -219,10 +205,11 @@ function Popup() {
                       equipped={detail.pet.equipped || detail.equipped || []}
                       animation={anim}
                       sleeping={est.sleeping}
-                      size={124}
+                      size={136}
                       title={`${est.name}, your ${characterName(est.characterId)} companion`}
                     />
                   </div>
+                  {flash && <CareBurst burst={{ id: flash.id, action: flash.action }} />}
                   {flash && flash.gains.length > 0 && <FloatingGains items={flash.gains} />}
                 </div>
 
@@ -276,31 +263,34 @@ function Popup() {
               {est.stage !== 'egg' && (
                 <>
                   {feedOpen && <FoodPicker foods={snap.inventory?.foods || []} characterId={est.characterId} onPick={(food) => void care('feed', { foodId: food.id })} onClose={() => setFeedOpen(false)} />}
-                  <div className="action-grid">
-                    <button className="action-btn" aria-pressed={feedOpen} disabled={busy} onClick={() => setFeedOpen((v) => !v)}>
-                      <Utensils size={14} color="#FFB84D" /> Feed
-                    </button>
-                    <button className="action-btn" disabled={busy} onClick={() => void care('water')}>
-                      <Droplets size={14} color="#7FD8FF" /> Water
-                    </button>
-                    <button className="action-btn" disabled={busy} onClick={() => void care('pet')}>
-                      <Heart size={14} color="#FF8FB8" /> Pet
-                    </button>
-                    <button className="action-btn" disabled={busy} onClick={() => void care(est.sleeping ? 'wake' : 'sleep')}>
-                      <Moon size={14} color="#C9B8FF" /> {est.sleeping ? 'Wake' : 'Sleep'}
-                    </button>
-                    <button className="action-btn" onClick={() => void openPanelOnTab('home')}>
-                      <Star size={14} color="#FFE066" /> Play
-                    </button>
-                    <button className="action-btn" onClick={() => void openPanelOnTab('chat')}>
-                      <Smile size={14} color="#6FE7C8" /> Chat
-                    </button>
+                  <div className="action-dock">
+                    <div className="action-dock-title">Quick care</div>
+                    <div className="action-grid">
+                      <button className="action-btn action-btn-primary" aria-pressed={feedOpen} disabled={busy} onClick={() => setFeedOpen((v) => !v)}>
+                        <PixelGlyph name="food" size={17} accent="#FFB84D" /> Feed
+                      </button>
+                      <button className="action-btn" disabled={busy} onClick={() => void care('water')}>
+                        <PixelGlyph name="water" size={17} accent="#7FD8FF" /> Water
+                      </button>
+                      <button className="action-btn" disabled={busy} onClick={() => void care('pet')}>
+                        <PixelGlyph name="heart" size={17} accent="#FF8FB8" /> Pet
+                      </button>
+                      <button className="action-btn" disabled={busy} onClick={() => void care(est.sleeping ? 'wake' : 'sleep')}>
+                        <PixelGlyph name={est.sleeping ? 'sun' : 'moon'} size={17} accent="#C9B8FF" /> {est.sleeping ? 'Wake' : 'Sleep'}
+                      </button>
+                      <button className="action-btn" onClick={() => void openPanelOnTab('home')}>
+                        <PixelGlyph name="star" size={17} accent="#FFE066" /> Play
+                      </button>
+                      <button className="action-btn" onClick={() => void openPanelOnTab('chat')}>
+                        <PixelGlyph name="chat" size={17} accent="#6FE7C8" /> Chat
+                      </button>
+                    </div>
+                    {(est.sick || (snap.inventory?.items || []).some((i) => i.id === 'medicine' && i.quantity > 0)) && (
+                      <button className={`btn btn-sm btn-block ${est.sick ? '' : 'btn-secondary'}`} disabled={busy} onClick={() => void care('medicine', { itemId: 'medicine' })}>
+                        <PixelGlyph name="health" size={15} accent="#FF8FB8" /> Give Care Drops {est.sick ? '(sick)' : ''}
+                      </button>
+                    )}
                   </div>
-                  {(est.sick || (snap.inventory?.items || []).some((i) => i.id === 'medicine' && i.quantity > 0)) && (
-                    <button className={`btn btn-sm btn-block ${est.sick ? '' : 'btn-secondary'}`} disabled={busy} onClick={() => void care('medicine', { itemId: 'medicine' })}>
-                      <Soup size={14} /> Give Care Drops {est.sick ? '(sick)' : ''}
-                    </button>
-                  )}
                 </>
               )}
 
@@ -314,7 +304,7 @@ function Popup() {
               </div>
               <div className="row-between" style={{ gap: 6 }}>
                 <button className="btn btn-ghost btn-sm" onClick={() => void openPanelOnTab('alerts')}>
-                  <Bell size={13} /> Alerts {unread > 0 ? <span className="chip chip-pink" style={{ padding: '0 6px' }}>{unread}</span> : null}
+                  <PixelGlyph name="bell" size={14} accent="#FF8FB8" /> Alerts {unread > 0 ? <span className="chip chip-pink" style={{ padding: '0 6px' }}>{unread}</span> : null}
                 </button>
                 <span className="tiny faint" title={snap.lastSyncAt ? new Date(snap.lastSyncAt).toLocaleString() : undefined}>
                   Synced {timeAgo(snap.lastSyncAt, now)}
@@ -335,7 +325,7 @@ function Popup() {
                 });
               }}
             >
-              <LogOut size={12} /> Sign out
+              <PixelGlyph name="logout" size={14} /> Sign out
             </button>
           </div>
         </>

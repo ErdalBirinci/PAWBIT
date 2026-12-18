@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Leaf, MessageCircle, Moon, Sparkles, Stethoscope, Utensils } from 'lucide-react';
 import { getCharacter, STAGES, type PetAnimation } from '@pawbit/engine';
 import { PetCanvas } from './PetCanvas';
+import { PixelGlyph } from './PixelGlyph';
 import { Pill, StatBar } from './ui';
 
 export function useCountdown(until: number | null | undefined): number {
@@ -56,12 +56,28 @@ export function PetCard({ pet }: { pet: any }) {
     <article className="pw-card p-4 sm:p-5 flex flex-col gap-4 pw-card-hover">
       <div className="flex gap-4">
         <div
-          className="w-[116px] h-[116px] sm:w-[132px] sm:h-[132px] rounded-3xl grid place-items-center shrink-0 relative overflow-hidden"
-          style={{ background: `radial-gradient(circle at 50% 58%, ${character.palette.accent}3d, transparent 66%), linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.01))` }}
+          className="relative w-[118px] h-[118px] sm:w-[138px] sm:h-[138px] rounded-xl grid place-items-center shrink-0 overflow-hidden"
+          style={{
+            background: `radial-gradient(circle at 50% 58%, ${character.palette.accent}52, transparent 64%), linear-gradient(180deg, #2a2262 0%, #1b1548 100%)`,
+            border: '2px solid var(--pixel-edge)',
+            boxShadow: '3px 3px 0 var(--pixel-shadow)',
+          }}
         >
-          <PetCanvas characterId={pet.characterId} stage={pet.stage} branchId={pet.branch} equipped={pet.equipped} sleeping={pet.sleeping} animation={anim} size={pet.stage === 'egg' ? 92 : 110} title={pet.name} />
+          <span
+            className="absolute inset-x-0 bottom-0 h-[30%]"
+            style={{ background: 'linear-gradient(180deg, rgba(255,255,255,.08), rgba(8,5,24,.32))', borderTop: '2px solid rgba(255,255,255,.08)' }}
+            aria-hidden
+          />
+          <span
+            className="absolute inset-0 pointer-events-none"
+            style={{ background: 'radial-gradient(ellipse at 50% 78%, rgba(255,241,196,.2), transparent 58%)' }}
+            aria-hidden
+          />
+          <span className="relative z-[1]">
+            <PetCanvas characterId={pet.characterId} stage={pet.stage} branchId={pet.branch} equipped={pet.equipped} sleeping={pet.sleeping} animation={anim} size={pet.stage === 'egg' ? 96 : 118} title={pet.name} />
+          </span>
           {pet.stage === 'egg' && eggSeconds > 0 && (
-            <span className="absolute bottom-1.5 inset-x-0 text-center text-[10px] font-extrabold pw-chip !py-0.5 mx-auto w-max">
+            <span className="absolute bottom-1.5 inset-x-0 z-[2] text-center text-[10px] font-extrabold pw-chip !py-0.5 mx-auto w-max">
               hatching in {eggSeconds}s
             </span>
           )}
@@ -74,16 +90,20 @@ export function PetCard({ pet }: { pet: any }) {
                 {ch.name} the {ch.species} · {ch.title}
               </p>
             </div>
-            <span className="pw-chip pw-chip-lav shrink-0">Lv {pet.level}</span>
+            <span className="pw-chip pw-chip-lav shrink-0 font-pixel">Lv {pet.level}</span>
           </div>
           <div className="flex flex-wrap gap-1.5 mt-2.5">
             <Pill tone={pet.stage === 'legendary' ? 'gold' : pet.stage === 'adult' ? 'pink' : 'lav'} className="capitalize">
               {pet.stage}
             </Pill>
             <Pill tone={pet.sleeping ? 'lav' : pet.sick ? 'danger' : 'mint'}>
-              {pet.sleeping ? <Moon size={11} /> : pet.sick ? <Stethoscope size={11} /> : <Heart size={11} />} {mood.label}
+              <PixelGlyph name={pet.sleeping ? 'moon' : pet.sick ? 'health' : 'heart'} size={13} /> {mood.label}
             </Pill>
-            {pet.stage !== 'egg' && <Pill><Sparkles size={11} /> {character.ability.name}</Pill>}
+            {pet.stage !== 'egg' && (
+              <Pill>
+                <PixelGlyph name="sparkles" size={13} /> {character.ability.name}
+              </Pill>
+            )}
           </div>
           {pet.stage !== 'egg' && (
             <div className="mt-3 hidden sm:block">
@@ -91,7 +111,7 @@ export function PetCard({ pet }: { pet: any }) {
                 <span>Stage {Math.max(1, stageIdx + 1)} of {STAGES.length}</span>
                 <span>{Math.round(pet.friendship ?? stats.friendship ?? 0)} friendship</span>
               </div>
-              <div className="pw-bar" style={{ height: 6 }}>
+              <div className="pw-bar" style={{ height: 8 }}>
                 <div className="pw-bar-fill" style={{ width: `${((stageIdx + 1) / STAGES.length) * 100}%`, ['--bar-color' as any]: 'var(--gold)' }} />
               </div>
             </div>
@@ -103,22 +123,22 @@ export function PetCard({ pet }: { pet: any }) {
         <p className="text-sm pw-muted">Your egg is keeping warm. It will hatch in about {eggSeconds || 20} seconds, then the fun begins.</p>
       ) : (
         <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
-          <StatBar compact label="Hunger" value={stats.hunger ?? 0} color="var(--coral)" icon={<Utensils size={12} />} />
-          <StatBar compact label="Energy" value={stats.energy ?? 0} color="var(--gold)" icon={<Sparkles size={12} />} />
-          <StatBar compact label="Happiness" value={stats.happiness ?? 0} color="var(--pink)" icon={<Heart size={12} />} />
-          <StatBar compact label="Health" value={stats.health ?? 0} color="var(--mint)" icon={<Leaf size={12} />} />
+          <StatBar compact label="Hunger" value={stats.hunger ?? 0} color="var(--coral)" icon={<PixelGlyph name="food" size={13} />} />
+          <StatBar compact label="Energy" value={stats.energy ?? 0} color="var(--gold)" icon={<PixelGlyph name="sun" size={13} />} />
+          <StatBar compact label="Happiness" value={stats.happiness ?? 0} color="var(--pink)" icon={<PixelGlyph name="heart" size={13} />} />
+          <StatBar compact label="Health" value={stats.health ?? 0} color="var(--mint)" icon={<PixelGlyph name="health" size={13} />} />
         </div>
       )}
 
       <div className="flex flex-wrap gap-2 mt-auto">
         <Link to={`/play/${pet.id}`} className="pw-btn pw-btn-sm flex-1">
-          Open room
+          <PixelGlyph name="paw" size={15} accent="#fff" /> Open room
         </Link>
         <Link to={`/play/${pet.id}/feed`} className="pw-btn pw-btn-secondary pw-btn-sm">
-          <Utensils size={14} /> Feed
+          <PixelGlyph name="food" size={15} /> Feed
         </Link>
         <Link to={`/play/${pet.id}/chat`} className="pw-btn pw-btn-secondary pw-btn-sm" aria-label={`Chat with ${pet.name}`}>
-          <MessageCircle size={14} /> Chat
+          <PixelGlyph name="chat" size={15} /> Chat
         </Link>
       </div>
     </article>

@@ -5,11 +5,12 @@
 // is used locally to honour the exclusion list.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Heart, Droplets, ExternalLink, EyeOff, Utensils } from 'lucide-react';
+import { EyeOff } from 'lucide-react';
 import type { PetAnimation, StatKey } from '@pawbit/engine';
 import { sendToBackground } from '../lib/messages';
 import { estimatePet, petAnimation, pickSnack, warningsFor } from '../lib/estimate';
 import { PetCanvas } from '../lib/PetCanvas';
+import { PixelGlyph } from '../lib/PixelGlyph';
 import { getSnapshot, isSnapshotKey, overlayActive, rawSet, savePrefs, type ExtSnapshot, type Prefs } from '../lib/storage';
 import type { ActionResponse } from '../lib/types';
 
@@ -34,16 +35,16 @@ const OVERLAY_CSS = `
 .paused .bob, .paused .walk { animation-play-state: paused; }
 @keyframes pawbit-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 @keyframes pawbit-walk { 0% { transform: translateX(calc(var(--drift, 5px) * -1)); } 100% { transform: translateX(var(--drift, 5px)); } }
-.bubble { pointer-events: auto; position: absolute; bottom: calc(100% + 8px); right: 0; max-width: 230px; min-width: 120px; background: #231c52; border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 8px 11px; font-size: 12.5px; font-weight: 700; line-height: 1.4; color: #f7f2ff; box-shadow: 0 12px 28px -10px rgba(0,0,0,.6); animation: pawbit-pop .2s ease both; }
+.bubble { pointer-events: auto; position: absolute; bottom: calc(100% + 8px); right: 0; max-width: 230px; min-width: 120px; background: #231c52; border: 2px solid rgba(255,255,255,.3); border-radius: 10px; padding: 8px 11px; font-size: 12.5px; font-weight: 700; line-height: 1.4; color: #f7f2ff; box-shadow: 3px 3px 0 #080614; animation: pawbit-pop .2s ease both; }
 .bubble::after { content: ''; position: absolute; top: 100%; right: 18px; border: 6px solid transparent; border-top-color: #231c52; }
 @keyframes pawbit-pop { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
-.menu { pointer-events: auto; position: absolute; bottom: calc(100% + 8px); right: 0; width: 178px; background: #1f1848; border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 6px; box-shadow: 0 16px 34px -12px rgba(0,0,0,.7); display: flex; flex-direction: column; gap: 3px; animation: pawbit-pop .16s ease both; }
+.menu { pointer-events: auto; position: absolute; bottom: calc(100% + 8px); right: 0; width: 186px; background: #1f1848; border: 2px solid rgba(255,255,255,.3); border-radius: 10px; padding: 6px; box-shadow: 4px 4px 0 #080614; display: flex; flex-direction: column; gap: 3px; animation: pawbit-pop .16s ease both; }
 .menu-title { font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #b7abd9; padding: 3px 6px 2px; }
 .menu button { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: transparent; color: #f7f2ff; font: inherit; font-size: 12px; font-weight: 800; padding: 6px 7px; border-radius: 9px; cursor: pointer; text-align: left; }
 .menu button:hover { background: rgba(255,255,255,.09); }
 .menu button:focus-visible { outline: 2px solid #FFD166; }
 .menu button.danger { color: #ff9aa5; }
-.pet-tag { position: absolute; left: 50%; transform: translateX(-50%); bottom: -2px; font-size: 10px; font-weight: 800; color: #fff; background: rgba(18,14,43,.72); padding: 1px 7px; border-radius: 99px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s ease; }
+.pet-tag { position: absolute; left: 50%; transform: translateX(-50%); bottom: -2px; font-size: 10px; font-weight: 800; color: #fff; background: rgba(18,14,43,.82); border: 1.5px solid rgba(255,255,255,.24); padding: 1px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s ease; }
 .wrap:hover .pet-tag, .wrap.open .pet-tag { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .bob, .walk, .bubble, .menu { animation: none !important; } }
 `;
@@ -271,13 +272,13 @@ function Overlay() {
         <div ref={menuRef} className="menu" role="menu" aria-label={`${est.name} actions`}>
           <div className="menu-title">{est.name}</div>
           <button type="button" role="menuitem" disabled={busy} onClick={() => void act('feed', snack ? { foodId: snack.id } : {})} title={snack ? `Feed ${snack.name}` : 'No snacks in your bag — the server will let you know'}>
-            <Utensils size={13} color="#FFB84D" /> {snack ? `Feed ${snack.name.split(' ').slice(-1)[0]}` : 'Feed a snack'}
+            <PixelGlyph name="food" size={15} accent="#FFB84D" /> {snack ? `Feed ${snack.name.split(' ').slice(-1)[0]}` : 'Feed a snack'}
           </button>
           <button type="button" role="menuitem" disabled={busy} onClick={() => void act('pet')}>
-            <Heart size={13} color="#FF8FB8" /> Pet
+            <PixelGlyph name="heart" size={15} accent="#FF8FB8" /> Pet
           </button>
           <button type="button" role="menuitem" disabled={busy} onClick={() => void act('water')}>
-            <Droplets size={13} color="#7FD8FF" /> Water
+            <PixelGlyph name="water" size={15} accent="#7FD8FF" /> Water
           </button>
           <button
             type="button"
@@ -287,7 +288,7 @@ function Overlay() {
               void rawSet({ panelTab: 'home' }).then(() => sendToBackground({ type: 'OPEN_SIDE_PANEL' }));
             }}
           >
-            <ExternalLink size={13} color="#C9B8FF" /> Open side panel
+            <PixelGlyph name="external" size={15} accent="#C9B8FF" /> Open side panel
           </button>
           <button type="button" role="menuitem" className="danger" onClick={() => void hideOnSite()}>
             <EyeOff size={13} /> Hide on this site
