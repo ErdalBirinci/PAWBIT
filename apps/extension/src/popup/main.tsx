@@ -219,7 +219,7 @@ function Popup() {
                       equipped={detail.pet.equipped || detail.equipped || []}
                       animation={anim}
                       sleeping={est.sleeping}
-                      size={136}
+                      size={112}
                       title={t('popup.petTitle', { name: est.name, character: characterName(est.characterId) })}
                     />
                   </div>
@@ -276,7 +276,13 @@ function Popup() {
 
               {est.stage !== 'egg' && (
                 <>
-                  {feedOpen && <FoodPicker foods={snap.inventory?.foods || []} characterId={est.characterId} onPick={(food) => void care('feed', { foodId: food.id })} onClose={() => setFeedOpen(false)} />}
+                  {feedOpen && (
+                    <div className="popup-popover" role="presentation" onClick={() => setFeedOpen(false)}>
+                      <div className="popup-sheet" onClick={(e) => e.stopPropagation()}>
+                        <FoodPicker foods={snap.inventory?.foods || []} characterId={est.characterId} onPick={(food) => void care('feed', { foodId: food.id })} onClose={() => setFeedOpen(false)} />
+                      </div>
+                    </div>
+                  )}
                   <div className="action-dock">
                     <div className="action-dock-title">{t('popup.quickCare')}</div>
                     <div className="action-grid">
@@ -316,7 +322,7 @@ function Popup() {
                   {t('popup.sidePanel')}
                 </button>
               </div>
-              <div className="row-between" style={{ gap: 6 }}>
+              <div className="row-between popup-footer-row" style={{ gap: 6 }}>
                 <button className="btn btn-ghost btn-sm" onClick={() => void openPanelOnTab('alerts')}>
                   <PixelGlyph name="bell" size={14} accent="#FF8FB8" /> {t('popup.alerts')} {unread > 0 ? <span className="chip chip-pink" style={{ padding: '0 6px' }}>{unread}</span> : null}
                 </button>
@@ -327,7 +333,7 @@ function Popup() {
             </>
           )}
 
-          <div className="row-between" style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+          <div className="row-between popup-signedin-row">
             <span className="tiny muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {t('popup.signedInAs', { email: me.user.email })}
             </span>
