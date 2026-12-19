@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { useApp } from '../lib/store';
 import { PetCanvas } from './PetCanvas';
 import { PixelGlyph } from './PixelGlyph';
+import { AddToChromeButton } from './AddToChrome';
 import type { UIGlyphName } from '@pawbit/engine';
 import { LOCALES, type Locale } from '../lib/i18n';
 
@@ -205,7 +206,8 @@ export default function AppLayout() {
         <div className="px-3 pt-1">
           <p className="pw-eyebrow mb-2 !text-[10px]">{t('layout.getCompanion')}</p>
           <p className="text-[11px] pw-muted leading-relaxed mb-2">{t('layout.extensionPitch')}</p>
-          <NavLink to="/settings?tab=extension" className="text-[11px] font-extrabold text-[var(--lav)] hover:underline inline-flex items-center gap-1">
+          <AddToChromeButton size="sm" className="w-full !text-xs" />
+          <NavLink to="/settings?tab=extension" className="mt-2 text-[11px] font-extrabold text-[var(--lav)] hover:underline inline-flex items-center gap-1">
             <PixelGlyph name="compass" size={13} /> {t('layout.extensionGuide')}
           </NavLink>
         </div>

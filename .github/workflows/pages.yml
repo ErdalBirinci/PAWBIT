@@ -33,7 +33,17 @@ jobs:
           VITE_BASE: /PAWBIT/
           # Optional repository variable: set it to a deployed API origin to enable accounts and pets on Pages.
           VITE_API_BASE: ${{ vars.VITE_API_BASE }}
+          # Optional repository variable: Chrome Web Store listing URL for the one-click Add to Chrome button.
+          VITE_CHROME_WEB_STORE_URL: ${{ vars.VITE_CHROME_WEB_STORE_URL }}
         run: npm run build:web
+
+      - name: Build Chrome extension package for download
+        env:
+          PAWBIT_STORE_API_ORIGIN: https://pawbit.alwaysdata.net
+          PAWBIT_STORE_APP_ORIGIN: https://erdalbirinci.github.io/PAWBIT
+        run: |
+          npm run package:store -w @pawbit/extension
+          cp apps/extension/release/pawbit-extension-*.zip apps/web/dist/pawbit-extension.zip
 
       - name: Add SPA fallback and .nojekyll
         run: |

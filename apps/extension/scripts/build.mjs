@@ -23,7 +23,7 @@ const storeApiOrigin = storeApiRaw !== undefined && String(storeApiRaw).trim() !
 const storeAppRaw = process.env.PAWBIT_STORE_APP_ORIGIN;
 const storeAppOrigin = storeApiOrigin
   ? (storeAppRaw !== undefined && String(storeAppRaw).trim() !== ''
-      ? validateHttpsOrigin(storeAppRaw, 'PAWBIT_STORE_APP_ORIGIN')
+      ? validateHttpsOrigin(storeAppRaw, 'PAWBIT_STORE_APP_ORIGIN', { allowPath: true })
       : storeApiOrigin)
   : null;
 

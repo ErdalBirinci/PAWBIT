@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
-import { ArrowRight, Bell, CheckCircle2, Coins, Gamepad2, Gift, Heart, PawPrint, Sparkles, Star, Users } from 'lucide-react';
+import { ArrowRight, Bell, CheckCircle2, Chrome, Coins, Gamepad2, Gift, Heart, PawPrint, Sparkles, Star, Users } from 'lucide-react';
 import { CHARACTERS, GAMES } from '@pawbit/engine';
 import { api, errorMessage } from '../lib/api';
 import { useApp, useAsync } from '../lib/store';
@@ -8,6 +8,7 @@ import { EmptyState, ErrorBox, PageHeader, PageLoader, Spinner } from '../compon
 import { PetCard } from '../components/PetCard';
 import { PetCanvas } from '../components/PetCanvas';
 import { PixelIcon } from '../components/PixelIcon';
+import { AddToChromeButton } from '../components/AddToChrome';
 
 export default function Dashboard() {
   const { me, t, refresh, toast } = useApp();
@@ -114,6 +115,16 @@ export default function Dashboard() {
               <span><span className="font-bold text-sm block">{t('dashx.friendsTitle')}</span><span className="text-xs pw-muted">{t('dashx.friendsText')}</span></span>
             </Link>
           </div>
+
+          {d.pets.length > 0 && (
+            <div className="pw-card p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+              <div className="min-w-0">
+                <p className="font-bold text-sm flex items-center gap-2"><Chrome size={15} className="text-[var(--lav)] shrink-0" /> {t('chrome.cardTitle')}</p>
+                <p className="text-xs pw-muted mt-0.5">{t('chrome.cardText')}</p>
+              </div>
+              <AddToChromeButton size="sm" className="shrink-0" />
+            </div>
+          )}
         </div>
 
         {/* Right column */}

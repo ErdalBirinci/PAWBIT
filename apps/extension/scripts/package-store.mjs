@@ -18,7 +18,7 @@ try {
   apiOrigin = validateHttpsOrigin(process.env.PAWBIT_STORE_API_ORIGIN, 'PAWBIT_STORE_API_ORIGIN');
   const appRaw = process.env.PAWBIT_STORE_APP_ORIGIN;
   appOrigin = appRaw !== undefined && String(appRaw).trim() !== ''
-    ? validateHttpsOrigin(appRaw, 'PAWBIT_STORE_APP_ORIGIN')
+    ? validateHttpsOrigin(appRaw, 'PAWBIT_STORE_APP_ORIGIN', { allowPath: true })
     : apiOrigin;
 } catch (err) {
   console.error(`Store packaging failed: ${err instanceof Error ? err.message : String(err)}`);

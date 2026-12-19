@@ -8,6 +8,7 @@ import { Confetti, ErrorBox, PageHeader, PageLoader, Pill, Spinner } from '../co
 import { AdoptScene } from '../components/AdoptScene';
 import { PixelGlyph } from '../components/PixelGlyph';
 import { PetCanvas } from '../components/PetCanvas';
+import { AddToChromeButton } from '../components/AddToChrome';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -272,6 +273,10 @@ export default function Adopt() {
                 <Home size={18} /> {t('adopt.openRoom', { name: adopted.pet.name })} <ArrowRight size={17} />
               </button>
               <p className="text-xs pw-faint mt-4">{t('adopt.guideNote')}</p>
+              <div className="pw-panel p-3.5 mt-4 text-left">
+                <p className="text-xs pw-muted leading-relaxed mb-3">{t('chrome.afterAdopt', { name: adopted.pet.name })}</p>
+                <AddToChromeButton className="w-full" />
+              </div>
             </div>
           </div>
         </div>
