@@ -17,9 +17,12 @@ import './styles.css';
 import { AppProvider } from './lib/store';
 import App from './App';
 
+// Strip the trailing slash Vite adds to BASE_URL, e.g. "/PAWBIT/" -> "/PAWBIT".
+const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={basename}>
       <AppProvider>
         <App />
       </AppProvider>
