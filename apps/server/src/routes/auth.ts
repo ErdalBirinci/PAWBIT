@@ -173,6 +173,8 @@ export function authRouter({ db, env }: RouteCtx): Router {
           ageBand: z.enum(['adult', 'minor16', 'minor13', 'underage']).optional(),
           parentalConsent: z.boolean().optional(),
           deviceKind: z.enum(['web', 'extension']).optional(),
+          // Cross-site web builds (for example GitHub Pages) ask for a bearer token as a fallback when third-party cookies are blocked.
+          sessionTransport: z.enum(['cookie', 'bearer']).optional(),
         }),
         req.body,
       );
@@ -250,8 +252,8 @@ export function authRouter({ db, env }: RouteCtx): Router {
       setSessionCookie(res, env, session.token);
       res.status(201).json({
         ...authPayload(userId, req),
-        // Only the browser extension needs a bearer token; the web app relies on the HttpOnly cookie.
-        ...(deviceKind === 'extension' ? { token: session.token } : {}),
+        // The browser extension and cross-site web builds need a bearer token; same-origin web relies on the HttpOnly cookie.
+        ...(deviceKind === 'extension' || body.sessionTransport === 'bearer' ? { token: session.token } : {}),
         emailVerification: {
           required: true,
           mode: emailMode,
@@ -274,6 +276,7 @@ export function authRouter({ db, env }: RouteCtx): Router {
           password: z.string().min(1).max(200),
           deviceName: z.string().max(60).optional(),
           deviceKind: z.enum(['web', 'extension']).optional(),
+          sessionTransport: z.enum(['cookie', 'bearer']).optional(),
         }),
         req.body,
       );
@@ -288,7 +291,7 @@ export function authRouter({ db, env }: RouteCtx): Router {
       const session = createSession(db, env, user.id, req, body.deviceName || (deviceKind === 'extension' ? 'Chrome Extension' : 'Web browser'), deviceKind);
       setSessionCookie(res, env, session.token);
       trackAnalytics(db, user.id, 'login', { kind: deviceKind });
-      res.json({ ...authPayload(user.id, req), ...(deviceKind === 'extension' ? { token: session.token } : {}) });
+      res.json({ ...authPayload(user.id, req), ...(deviceKind === 'extension' || body.sessionTransport === 'bearer' ? { token: session.token } : {}) });
     }),
   );
 

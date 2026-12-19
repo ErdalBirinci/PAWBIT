@@ -23,7 +23,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { CHARACTERS } from '@pawbit/engine';
-import { api, API_BASE, errorMessage } from '../lib/api';
+import { api, API_BASE, authHeaders, errorMessage } from '../lib/api';
 import { useApp, useAsync } from '../lib/store';
 import { LOCALES } from '../lib/i18n';
 import { ErrorBox, Field, PageHeader, PageLoader, Pill, Spinner, Tabs, Toggle } from '../components/ui';
@@ -201,7 +201,7 @@ export default function Settings() {
   async function exportData() {
     setBusy('export');
     try {
-      const res = await fetch(`${API_BASE}/api/auth/account/export`, { credentials: 'include' });
+      const res = await fetch(`${API_BASE}/api/auth/account/export`, { credentials: 'include', headers: authHeaders() });
       if (!res.ok) {
         let msg = t('settings.toast.exportError');
         try {

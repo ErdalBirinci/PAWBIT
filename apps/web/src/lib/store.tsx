@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { setEngineLocale } from '@pawbit/engine';
-import { api, ApiError, errorMessage } from './api';
+import { API_BASE, api, ApiError, errorMessage, setAuthToken } from './api';
 import { normalizeLocale, translate, type Locale } from './i18n';
 
 export interface Me {
@@ -73,6 +73,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const setMe = useCallback((next: Me | null) => {
     setMeState(next);
+    if (!next) setAuthToken(null);
     if (next?.profile?.theme === 'light' || next?.profile?.theme === 'dark') {
       const saved = localStorage.getItem('pawbit-theme');
       if (!saved) setThemeState(next.profile.theme);
@@ -99,6 +100,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return data;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
+        setAuthToken(null);
         setMeState(null);
         return null;
       }
@@ -138,8 +140,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const raw = await api<any>('/auth/login', { body: { email, password, timezone: timezone(), deviceName: navigator.userAgent.includes('Chrome') ? 'Chrome browser' : 'Web browser' } });
-      const next: Me = { ...raw };
+      const raw = await api<any>('/auth/login', {
+        body: {
+          email,
+          password,
+          timezone: timezone(),
+          deviceName: navigator.userAgent.includes('Chrome') ? 'Chrome browser' : 'Web browser',
+          // Cross-site builds ask for a bearer token so sign-in also works when third-party cookies are blocked.
+          ...(API_BASE ? { sessionTransport: 'bearer' } : {}),
+        },
+      });
+      const { token: sessionToken, ...payload } = raw || {};
+      if (sessionToken) setAuthToken(sessionToken);
+      const next: Me = { ...payload };
       setMe(next);
       if (next.profile?.locale) setLocaleState(normalizeLocale(next.profile.locale));
       return next;
@@ -157,11 +170,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ageBand: 'adult' | 'minor16' | 'minor13';
       parentalConsent?: boolean;
     }) => {
-      const raw = await api<any>('/auth/register', { body: { ...input, timezone: timezone() } });
-      const next: Me = { ...raw };
+      const raw = await api<any>('/auth/register', {
+        body: {
+          ...input,
+          timezone: timezone(),
+          ...(API_BASE ? { sessionTransport: 'bearer' } : {}),
+        },
+      });
+      const { token: sessionToken, ...payload } = raw || {};
+      if (sessionToken) setAuthToken(sessionToken);
+      const next: Me = { ...payload };
       // The caller navigates to the verify-email page before setting the session user.
       // Setting `me` here lets the PublicOnly guard redirect /register to /dashboard first.
-      return { me: next, raw };
+      return { me: next, raw: payload };
     },
     [setMe],
   );
@@ -172,6 +193,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       /* session may already be gone */
     }
+    setAuthToken(null);
     setMeState(null);
   }, []);
 

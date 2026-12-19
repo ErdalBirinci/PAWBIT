@@ -19,6 +19,32 @@ import { normalizeLocale, translate, type Locale } from './i18n';
 
 export const API_BASE: string = (import.meta as any).env?.VITE_API_BASE || '';
 const BASE = API_BASE;
+const TOKEN_KEY = 'pawbit-session-token';
+
+/** Stored bearer token used as a fallback when third-party cookies are blocked (cross-site builds only). */
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* storage can be unavailable in private mode */
+  }
+}
+
+export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  const token = getAuthToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
 
 function uiLocale(): Locale {
   try {
@@ -44,7 +70,10 @@ export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise
   headers['X-Pawbit-Locale'] = locale;
   headers['Accept-Language'] = locale;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  // Login and register start a fresh session, so never send a stale stored token with them.
+  const stored = path === '/auth/login' || path === '/auth/register' ? null : getAuthToken();
+  const token = opts.token || stored;
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   let res: Response;
   try {

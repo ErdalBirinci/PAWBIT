@@ -218,7 +218,7 @@ EMAIL_MODE=console
 
 alwaysdata provides `PORT` (and `IP`) automatically. `HOST=::` makes the server listen on the IPv6 interface alwaysdata requires.
 
-- **Cross-site session cookie:** GitHub Pages and alwaysdata are different sites, so the session cookie must be `SameSite=None; Secure` (`COOKIE_SAMESITE=none`). Without it the browser does not send the cookie on API calls from Pages. Browsers that block third-party cookies (for example Safari by default) cannot keep a cookie session on a cross-site deployment.
+- **Cross-site sessions:** GitHub Pages and alwaysdata are different sites, so the session cookie must be `SameSite=None; Secure` (`COOKIE_SAMESITE=none`). When `VITE_API_BASE` is set, the web app also asks login/register for a session token (`sessionTransport: "bearer"`), stores it in `localStorage` and sends it as `Authorization: Bearer`, so sign-in keeps working in browsers that block third-party cookies (for example Safari by default). Same-origin builds keep using only the HttpOnly cookie.
 - **`APP_URL` with a path:** `APP_URL` may include `/PAWBIT`; e-mail and Stripe links use it as-is, while CORS and CSRF compare only its origin.
 - **E-mail:** `EMAIL_MODE=console` sends no mail in production; unverified accounts can still sign in and play, and verification links are never logged. Configure SMTP for real delivery.
 - **AI chat:** without `AI_API_KEY`, replies come from the built-in local persona engine.
