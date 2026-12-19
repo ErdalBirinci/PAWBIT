@@ -61,13 +61,16 @@ export function createSession(db: DB, env: Env, userId: string, req: AuthedReque
 }
 
 export function setSessionCookie(res: Response, env: Env, token: string): void {
-  const parts = [`${SESSION_COOKIE}=${token}`, 'HttpOnly', 'Path=/', 'SameSite=Lax', `Max-Age=${env.sessionDays * 86400}`];
-  if (env.nodeEnv === 'production' || env.appUrl.startsWith('https://')) parts.push('Secure');
+  const parts = [`${SESSION_COOKIE}=${token}`, 'HttpOnly', 'Path=/', `SameSite=${env.cookieSameSite}`, `Max-Age=${env.sessionDays * 86400}`];
+  if (env.cookieSameSite === 'None' || env.nodeEnv === 'production' || env.appUrl.startsWith('https://')) parts.push('Secure');
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-export function clearSessionCookie(res: Response): void {
-  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
+export function clearSessionCookie(res: Response, env?: Pick<Env, 'cookieSameSite'>): void {
+  const sameSite = env?.cookieSameSite ?? 'Lax';
+  const parts = [`${SESSION_COOKIE}=`, 'HttpOnly', 'Path=/', `SameSite=${sameSite}`, 'Max-Age=0'];
+  if (sameSite === 'None') parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
 }
 
 function createEmailToken(db: DB, userId: string, kind: 'verify' | 'reset', ttlMs: number): string {
@@ -293,7 +296,7 @@ export function authRouter({ db, env }: RouteCtx): Router {
     '/logout',
     ah((req, res) => {
       if (req.sessionId) db.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ?').run(Date.now(), req.sessionId);
-      clearSessionCookie(res);
+      clearSessionCookie(res, env);
       res.json({ ok: true });
     }),
   );
@@ -383,7 +386,7 @@ export function authRouter({ db, env }: RouteCtx): Router {
       db.prepare('UPDATE email_tokens SET used_at = ? WHERE id = ?').run(now, row.id);
       db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hashPassword(body.password), now, row.user_id);
       db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(now, row.user_id);
-      clearSessionCookie(res);
+      clearSessionCookie(res, env);
       res.json({ ok: true, message: 'Your password has been updated. Please sign in.' });
     }),
   );
@@ -592,7 +595,7 @@ export function authRouter({ db, env }: RouteCtx): Router {
         db.exec('ROLLBACK');
         throw err;
       }
-      clearSessionCookie(res);
+      clearSessionCookie(res, env);
       res.json({ ok: true, deleted: true });
     }),
   );

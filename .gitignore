@@ -7,6 +7,7 @@ data/*.db
 data/*.db-*
 data/backups/
 apps/extension/release/*.zip
+apps/server/release/
 docs/research/.tmp/
 .DS_Store
 coverage/

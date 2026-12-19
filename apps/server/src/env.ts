@@ -13,6 +13,7 @@ export interface Env {
   trustProxy: number;
   appUrl: string;
   allowedOrigins: string[];
+  cookieSameSite: 'Lax' | 'None';
   sessionDays: number;
   emailMode: 'console' | 'smtp';
   smtpHost: string;
@@ -44,6 +45,18 @@ function positiveInt(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 
+/** Convert an http(s) URL, including one with a path such as a GitHub Pages base, to its origin. */
+function httpOrigin(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.origin;
+  } catch {
+    /* keep the raw value so invalid input cannot accidentally widen trust */
+  }
+  return value;
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const nodeEnv = source.NODE_ENV || 'development';
   const isProduction = nodeEnv === 'production';
@@ -55,7 +68,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     .filter((s) => /^chrome-extension:\/\/[a-p]{32}$/.test(s));
   // Local Vite origins are a development convenience only; production trusts APP_URL, WEB_ORIGIN and EXTENSION_ORIGINS.
   const devOrigins = isProduction ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173'];
-  const allowed = [...new Set([appUrl, source.WEB_ORIGIN, ...devOrigins, ...extensionOrigins].filter(Boolean).map((s) => String(s)))];
+  // Origin headers never contain a path, so APP_URL may include one (for example /PAWBIT on GitHub Pages).
+  const allowed = [
+    ...new Set(
+      [httpOrigin(appUrl), httpOrigin(source.WEB_ORIGIN), ...devOrigins, ...extensionOrigins].filter(Boolean).map((s) => String(s)),
+    ),
+  ];
+  // Cross-site API + web deployments (GitHub Pages calling a separate API host) need SameSite=None; Secure.
+  const cookieSameSite = (source.COOKIE_SAMESITE || '').trim().toLowerCase() === 'none' ? 'None' : 'Lax';
   const contactEmail = (source.CONTACT_EMAIL || LEGAL.contactEmail).trim();
   // Number of trusted reverse-proxy hops (0 = ignore X-Forwarded-For). Only 1..10 is accepted.
   const trustProxyRaw = Number(source.TRUST_PROXY || 0);
@@ -68,6 +88,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     trustProxy,
     appUrl,
     allowedOrigins: allowed,
+    cookieSameSite,
     sessionDays: Number(source.SESSION_DAYS || 30),
     emailMode: source.EMAIL_MODE === 'smtp' ? 'smtp' : 'console',
     smtpHost: (source.SMTP_HOST || '').trim(),

@@ -16,6 +16,7 @@
     "build:web": "npm run build -w @pawbit/web",
     "build:server": "npm run build -w @pawbit/server",
     "build:extension": "npm run build -w @pawbit/extension",
+    "build:api:standalone": "node scripts/build-api-standalone.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest",

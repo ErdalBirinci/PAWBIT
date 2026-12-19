@@ -197,3 +197,29 @@ Load `apps/extension/dist` via `chrome://extensions` → Developer mode → Load
 | Health monitor says FAIL | Run `npm run healthcheck -- http://127.0.0.1:8787/api/health`; it requires HTTP 200, valid JSON and `ok: true`. |
 | E2E cannot launch a browser | On Windows Playwright uses installed Chrome; on Linux run `npx playwright install --with-deps chromium`. Run `npm run build` before `npm run test:e2e`. |
 | Tests fail on ports or DB | Tests use an ephemeral port and a temp database. Run `npx vitest run` from the repo root. |
+
+## 12. Free public demo: GitHub Pages + alwaysdata
+
+The repository ships a static GitHub Pages workflow (`.github/workflows/pages.yml`) and a standalone API bundle for alwaysdata's free Node.js plan (1 GB persistent disk, 256 MB RAM, Node 24).
+
+1. Deploy the web app: on GitHub, open **Settings → Pages** and keep **Source = GitHub Actions**. The workflow builds `apps/web` with `VITE_BASE=/PAWBIT/`, adds a `404.html` fallback for client routes and publishes it. Set the repository variable `VITE_API_BASE` (for example `https://<account>.alwaysdata.net`) under **Settings → Secrets and variables → Actions → Variables**; the next Pages build connects to it.
+2. Build the standalone API: `npm run build:api:standalone` writes `apps/server/release/alwaysdata/` (`apps/server/dist/server.mjs` with express, zod and the engine bundled, plus `apps/server/migrations`).
+3. On alwaysdata (account, SSH enabled under **Remote access → SSH**, API token under **Profile → API tokens**), upload that directory to `~/pawbit` and create `~/pawbit/data`.
+4. Create a **Node.js** site (Web → Sites) with Node.js **24**, working directory `pawbit`, command `node /home/<account>/pawbit/apps/server/dist/server.mjs`, and the site environment:
+
+```ini
+NODE_ENV=production
+HOST=::
+DB_PATH=/home/<account>/pawbit/data/pawbit.db
+APP_URL=https://<user>.github.io/PAWBIT
+COOKIE_SAMESITE=none
+EMAIL_MODE=console
+```
+
+alwaysdata provides `PORT` (and `IP`) automatically. `HOST=::` makes the server listen on the IPv6 interface alwaysdata requires.
+
+- **Cross-site session cookie:** GitHub Pages and alwaysdata are different sites, so the session cookie must be `SameSite=None; Secure` (`COOKIE_SAMESITE=none`). Without it the browser does not send the cookie on API calls from Pages. Browsers that block third-party cookies (for example Safari by default) cannot keep a cookie session on a cross-site deployment.
+- **`APP_URL` with a path:** `APP_URL` may include `/PAWBIT`; e-mail and Stripe links use it as-is, while CORS and CSRF compare only its origin.
+- **E-mail:** `EMAIL_MODE=console` sends no mail in production; unverified accounts can still sign in and play, and verification links are never logged. Configure SMTP for real delivery.
+- **AI chat:** without `AI_API_KEY`, replies come from the built-in local persona engine.
+- **Persistence:** the SQLite file lives on the alwaysdata account disk, so accounts, pets and chat history survive restarts. Back it up with `npm run backup` or copy `data/pawbit.db`.
