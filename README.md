@@ -3,7 +3,7 @@
 **A little friend. A whole new world.**
 _12 companions. Infinite personalities. One browser full of life._
 
-Live web preview (static front end on GitHub Pages): https://erdalbirinci.github.io/PAWBIT/ — public pages work without a server; accounts, pets and chat need the API server (`docs/DEPLOYMENT.md`). Set the repository variable `VITE_API_BASE` to a deployed API origin to connect the Pages build to it.
+Live web preview: https://erdalbirinci.github.io/PAWBIT/ — the static front end on GitHub Pages, connected to the demo API at https://pawbit.alwaysdata.net. Accounts, pets and AI chat (local persona fallback) work on the live preview. Set the repository variable `VITE_API_BASE` to connect the Pages build to another API origin (`docs/DEPLOYMENT.md`).
 
 PAWBIT is a living virtual pet universe for the browser: twelve original pixel-art companions with distinct personalities, a real Tamagotchi-style care simulation that keeps running while the browser is closed, ten playable mini-games, evolution with branches, AI conversations with reviewable long-term memory, a customisable habitat, a social layer, a free/premium membership architecture, a React web app and a Manifest V3 Chrome extension.
 
