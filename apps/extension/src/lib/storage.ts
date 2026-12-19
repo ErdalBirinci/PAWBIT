@@ -1,3 +1,4 @@
+import { normalizeLocale, type Locale } from './i18n';
 import type { InventoryData, MeData, NotificationsData, PetDetail, PetsResponse, QuestsData } from './types';
 
 // Store builds inject these at bundle time; local development builds keep the localhost defaults.
@@ -30,6 +31,7 @@ export interface NotifPrefs {
 export interface Prefs {
   apiBase: string;
   appBase: string;
+  locale: Locale;
   overlayEnabled: boolean;
   excludedSites: string[];
   size: OverlaySize;
@@ -52,6 +54,7 @@ export const SENSITIVE_SITES: string[] = [
 export const DEFAULT_PREFS: Prefs = {
   apiBase: DEFAULT_API_BASE,
   appBase: DEFAULT_APP_BASE,
+  locale: 'en',
   overlayEnabled: false,
   excludedSites: [...SENSITIVE_SITES],
   size: 'medium',
@@ -117,6 +120,7 @@ export function mergePrefs(raw: Partial<Prefs> | undefined | null): Prefs {
     ...r,
     apiBase: normalizeBase(r.apiBase || '') || DEFAULT_API_BASE,
     appBase: normalizeBase(r.appBase || '') || DEFAULT_APP_BASE,
+    locale: normalizeLocale(r.locale),
     excludedSites: Array.isArray(r.excludedSites) ? r.excludedSites.map((s) => String(s).trim().toLowerCase()).filter(Boolean) : [...DEFAULT_PREFS.excludedSites],
     size: r.size === 'small' || r.size === 'large' ? r.size : 'medium',
     opacity: typeof r.opacity === 'number' ? Math.max(0.3, Math.min(1, r.opacity)) : DEFAULT_PREFS.opacity,

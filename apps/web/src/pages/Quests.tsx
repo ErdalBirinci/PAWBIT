@@ -19,7 +19,7 @@ const QUEST_PALETTE: Record<string, [string, string, string]> = {
 };
 
 export default function Quests() {
-  const { refresh, toast } = useApp();
+  const { refresh, toast, t, locale } = useApp();
   const [tab, setTab] = useState<'quests' | 'achievements'>('quests');
   const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
   const [busy, setBusy] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export default function Quests() {
     setBusy(id);
     try {
       const res = await api<any>(`/quests/${id}/claim`, { body: {} });
-      toast(`+${res.claimed?.coins ?? 0} coins, +${res.claimed?.xp ?? 0} XP`, 'success', 'Quest reward claimed');
+      toast(t('quests.toast.rewardBody', { coins: res.claimed?.coins ?? 0, xp: res.claimed?.xp ?? 0 }), 'success', t('quests.toast.rewardTitle'));
       quests.reload();
       achievements.reload();
       void refresh();
@@ -48,7 +48,7 @@ export default function Quests() {
     }
   }
 
-  if ((quests.loading && !quests.data) || (achievements.loading && !achievements.data)) return <PageLoader label="Checking today's quests…" />;
+  if ((quests.loading && !quests.data) || (achievements.loading && !achievements.data)) return <PageLoader label={t('quests.loading')} />;
   if (quests.error && !quests.data) return <ErrorBox message={quests.error} onRetry={quests.reload} />;
   if (achievements.error && !achievements.data) return <ErrorBox message={achievements.error} onRetry={achievements.reload} />;
 
@@ -59,13 +59,13 @@ export default function Quests() {
   return (
     <div className="pw-page">
       <PageHeader
-        eyebrow="Quests & Achievements"
-        title="Small goals, real rewards"
-        subtitle="Daily quests reset each day in your local time zone. Achievements unlock once per account and celebrate real milestones. No pressure, no punishment for missing a day."
+        eyebrow={t('quests.eyebrow')}
+        title={t('quests.title')}
+        subtitle={t('quests.subtitle')}
         actions={
           <>
-            <Pill tone="gold"><Star size={12} /> {completedToday}/{questList.length} quests claimed today</Pill>
-            <Pill tone="lav"><Trophy size={12} /> {unlocked}/{total} achievements</Pill>
+            <Pill tone="gold"><Star size={12} /> {t('quests.claimedToday', { done: completedToday, total: questList.length })}</Pill>
+            <Pill tone="lav"><Trophy size={12} /> {t('quests.achievementsCount', { unlocked, total })}</Pill>
           </>
         }
       />
@@ -75,8 +75,8 @@ export default function Quests() {
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: 'quests', label: 'Daily quests', icon: <CheckCircle2 size={14} />, count: questList.length },
-          { id: 'achievements', label: 'Achievements', icon: <Trophy size={14} />, count: total },
+          { id: 'quests', label: t('quests.tab.quests'), icon: <CheckCircle2 size={14} />, count: questList.length },
+          { id: 'achievements', label: t('quests.tab.achievements'), icon: <Trophy size={14} />, count: total },
         ]}
       />
 
@@ -85,16 +85,16 @@ export default function Quests() {
           {quests.data?.dateKey && (
             <div className="pw-card p-4 flex items-center justify-between gap-3">
               <p className="text-sm pw-muted">
-                <span className="font-bold text-[var(--text)]">Today · {quests.data.dateKey}</span> — quests refresh automatically each new day.
+                <span className="font-bold text-[var(--text)]">{t('quests.today', { date: quests.data.dateKey })}</span>{t('quests.refreshNote')}
               </p>
-              <span className="pw-chip pw-chip-mint hidden sm:inline-flex"><Check size={12} /> {completedToday} of {questList.length} claimed</span>
+              <span className="pw-chip pw-chip-mint hidden sm:inline-flex"><Check size={12} /> {t('quests.claimedOf', { done: completedToday, total: questList.length })}</span>
             </div>
           )}
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {questList.map((q) => {
               const pct = Math.min(100, (q.progress / Math.max(1, q.target)) * 100);
               return (
-                <article key={q.id} className={`pw-card p-4 flex flex-col gap-3 ${q.claimed ? 'opacity-85' : ''}`} style={{ borderColor: q.complete && !q.claimed ? 'rgba(255,209,102,.5)' : undefined }}>
+                <article key={q.id} className="pw-card p-4 flex flex-col gap-3" style={{ borderColor: q.complete && !q.claimed ? 'rgba(255,209,102,.5)' : undefined }}>
                   <div className="flex items-start gap-3">
                     <div className="w-[52px] h-[52px] rounded-2xl grid place-items-center shrink-0" style={{ background: 'radial-gradient(circle, rgba(139,108,255,.28), transparent 70%)', border: '1px solid var(--border)' }}>
                       <PixelIcon icon={QUEST_ICON[q.id] || 'star'} palette={QUEST_PALETTE[QUEST_ICON[q.id] || 'star'] || QUEST_PALETTE.star} size={34} title={q.name} />
@@ -107,7 +107,7 @@ export default function Quests() {
                   </div>
                   <div>
                     <div className="flex justify-between text-xs font-bold mb-1">
-                      <span className="pw-muted">Progress</span>
+                      <span className="pw-muted">{t('quests.progress')}</span>
                       <span>{q.progress}/{q.target}</span>
                     </div>
                     <div className="pw-bar" style={{ height: 9 }}>
@@ -116,17 +116,17 @@ export default function Quests() {
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <div className="flex gap-1.5">
-                      <Pill tone="gold" className="!text-[11px]">+{q.coins} coins</Pill>
-                      <Pill tone="lav" className="!text-[11px]">+{q.xp} XP</Pill>
+                      <Pill tone="gold" className="!text-[11px]">{t('quests.coinsReward', { count: q.coins })}</Pill>
+                      <Pill tone="lav" className="!text-[11px]">{t('quests.xpReward', { count: q.xp })}</Pill>
                     </div>
                     {q.claimed ? (
-                      <span className="pw-chip pw-chip-mint">Claimed</span>
+                      <span className="pw-chip pw-chip-mint">{t('quests.claimed')}</span>
                     ) : q.complete ? (
                       <button className="pw-btn pw-btn-gold pw-btn-sm" onClick={() => claim(q.id)} disabled={!!busy}>
-                        {busy === q.id ? <Spinner size={14} /> : <Gift size={14} />} Claim reward
+                        {busy === q.id ? <Spinner size={14} /> : <Gift size={14} />} {t('quests.claimReward')}
                       </button>
                     ) : (
-                      <span className="text-[11px] pw-faint">Keep going</span>
+                      <span className="text-[11px] pw-faint">{t('quests.keepGoing')}</span>
                     )}
                   </div>
                 </article>
@@ -136,18 +136,18 @@ export default function Quests() {
 
           {eventQuests.length > 0 && (
             <div className="pw-card p-5">
-              <h2 className="font-display font-semibold text-xl mb-1 flex items-center gap-2"><Sparkles size={18} className="text-[var(--gold)]" /> Seasonal challenges</h2>
-              <p className="pw-muted text-sm mb-4">Limited-time event goals. Seasonal foods, outfits and decorations are available in the shop while the event runs.</p>
-              <div className="grid sm:grid-cols-2 gap-3">
+              <h2 className="font-display font-semibold text-xl mb-1 flex items-center gap-2"><Sparkles size={18} className="text-[var(--gold)]" /> {t('quests.seasonalTitle')}</h2>
+              <p className="pw-muted text-sm mb-4">{t('quests.seasonalDesc')}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {eventQuests.map((eq: any, i: number) => (
                   <div key={`${eq.eventId}-${i}`} className="pw-panel p-4" style={{ borderColor: `${eq.accent || '#8B6CFF'}55` }}>
-                    <p className="pw-eyebrow !text-[10px] mb-1" style={{ color: eq.accent }}>{eq.eventName}</p>
-                    <p className="font-bold">{eq.title || eq.name || 'Seasonal challenge'}</p>
+                    <p className="pw-eyebrow !text-[10px] mb-1">{eq.eventName}</p>
+                    <p className="font-bold">{eq.title || eq.name || t('quests.seasonalChallenge')}</p>
                     <p className="pw-muted text-sm mt-1">{eq.description}</p>
                     {(eq.coins || eq.xp) && (
                       <div className="flex gap-1.5 mt-2">
-                        {eq.coins ? <Pill tone="gold" className="!text-[11px]">+{eq.coins} coins</Pill> : null}
-                        {eq.xp ? <Pill tone="lav" className="!text-[11px]">+{eq.xp} XP</Pill> : null}
+                        {eq.coins ? <Pill tone="gold" className="!text-[11px]">{t('quests.coinsReward', { count: eq.coins })}</Pill> : null}
+                        {eq.xp ? <Pill tone="lav" className="!text-[11px]">{t('quests.xpReward', { count: eq.xp })}</Pill> : null}
                       </div>
                     )}
                   </div>
@@ -160,8 +160,8 @@ export default function Quests() {
         <>
           <div className="pw-card p-4 mb-5">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-              <p className="text-sm font-bold flex items-center gap-2"><Trophy size={16} className="text-[var(--gold)]" /> Collection progress</p>
-              <span className="pw-chip pw-chip-lav">{unlocked}/{total} unlocked</span>
+              <p className="text-sm font-bold flex items-center gap-2"><Trophy size={16} className="text-[var(--gold)]" /> {t('quests.collectionProgress')}</p>
+              <span className="pw-chip pw-chip-lav">{t('quests.unlockedCount', { unlocked, total })}</span>
             </div>
             <div className="pw-bar" style={{ height: 10 }}>
               <div className="pw-bar-fill" style={{ width: `${total ? (unlocked / total) * 100 : 0}%`, ['--bar-color' as any]: 'var(--gold)' }} />
@@ -171,19 +171,19 @@ export default function Quests() {
                 active={achFilter}
                 onChange={setAchFilter}
                 tabs={[
-                  { id: 'all', label: 'All', count: total },
-                  { id: 'unlocked', label: 'Unlocked', count: unlocked },
-                  { id: 'locked', label: 'Locked', count: total - unlocked },
+                  { id: 'all', label: t('quests.filter.all'), count: total },
+                  { id: 'unlocked', label: t('quests.filter.unlocked'), count: unlocked },
+                  { id: 'locked', label: t('quests.filter.locked'), count: total - unlocked },
                 ]}
               />
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {filtered.map((a) => {
               const unlockedAch = !!a.unlockedAt;
               return (
-                <article key={a.id} className={`pw-card p-4 flex flex-col gap-2.5 ${unlockedAch ? '' : 'opacity-75'}`} style={{ borderColor: unlockedAch ? 'rgba(255,209,102,.45)' : undefined }}>
+                <article key={a.id} className="pw-card p-4 flex flex-col gap-2.5" style={{ borderColor: unlockedAch ? 'rgba(255,209,102,.45)' : undefined }}>
                   <div className="flex items-start gap-3">
                     <div className="w-[54px] h-[54px] rounded-2xl grid place-items-center shrink-0 relative" style={{ background: unlockedAch ? 'radial-gradient(circle, rgba(255,209,102,.32), transparent 70%)' : 'var(--surface)', border: '1px solid var(--border)' }}>
                       <PixelIcon icon={a.icon || 'trophy'} palette={unlockedAch ? ['#FFE066', '#FFB84D', '#FF8FB8'] : ['#8D82B5', '#65578A', '#3A3260']} size={36} title={a.name} dim={!unlockedAch} />
@@ -195,15 +195,15 @@ export default function Quests() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 mt-auto pt-1">
-                    {a.coins > 0 && <Pill tone="gold" className="!text-[10px]">+{a.coins} coins</Pill>}
-                    {a.gems > 0 && <Pill tone="lav" className="!text-[10px]">+{a.gems} gems</Pill>}
-                    {a.xp > 0 && <Pill className="!text-[10px]">+{a.xp} XP</Pill>}
-                    {a.scope === 'character' && a.characterId && <Pill tone="pink" className="!text-[10px]">{getCharacter(a.characterId).name} personal</Pill>}
+                    {a.coins > 0 && <Pill tone="gold" className="!text-[10px]">{t('quests.coinsReward', { count: a.coins })}</Pill>}
+                    {a.gems > 0 && <Pill tone="lav" className="!text-[10px]">{t('quests.gemsReward', { count: a.gems })}</Pill>}
+                    {a.xp > 0 && <Pill className="!text-[10px]">{t('quests.xpReward', { count: a.xp })}</Pill>}
+                    {a.scope === 'character' && a.characterId && <Pill tone="pink" className="!text-[10px]">{t('quests.personal', { name: getCharacter(a.characterId).name })}</Pill>}
                   </div>
                   {unlockedAch ? (
-                    <p className="text-[11px] font-bold text-[var(--mint)] flex items-center gap-1.5"><Check size={12} /> Unlocked {new Date(a.unlockedAt).toLocaleDateString()}</p>
+                    <p className="text-[11px] font-bold text-[var(--mint)] flex items-center gap-1.5"><Check size={12} /> {t('quests.unlockedOn', { date: new Date(a.unlockedAt).toLocaleDateString(locale) })}</p>
                   ) : (
-                    <p className="text-[11px] pw-faint">Locked — keep playing to earn it.</p>
+                    <p className="text-[11px] pw-faint">{t('quests.lockedHint')}</p>
                   )}
                 </article>
               );
@@ -212,10 +212,10 @@ export default function Quests() {
               <div className="pw-card p-8 text-center col-span-full">
                 <p className="pw-muted text-sm">
                   {achFilter === 'unlocked'
-                    ? 'No achievements unlocked yet. Try feeding a pet or playing a game!'
+                    ? t('quests.emptyUnlocked')
                     : achFilter === 'locked'
-                      ? 'Everything is unlocked. Amazing!'
-                      : 'No achievements to show.'}
+                      ? t('quests.emptyLocked')
+                      : t('quests.emptyAll')}
                 </p>
               </div>
             )}

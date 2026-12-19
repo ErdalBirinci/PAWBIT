@@ -1,6 +1,39 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { GameMeta } from '@pawbit/engine';
 import { Clock, RotateCcw, Star, Trophy } from 'lucide-react';
+import { useApp } from '../lib/store';
+
+type TFn = (key: string, vars?: Record<string, string | number>) => string;
+const CATEGORY_KEYS: Record<string, string> = {
+  active: 'arcade.cat.active',
+  puzzle: 'arcade.cat.puzzle',
+  social: 'arcade.cat.social',
+  creative: 'arcade.cat.creative',
+};
+
+/** Resolve translated game catalogue text, falling back to engine metadata. */
+export function localizedGameMeta(t: TFn, meta: GameMeta) {
+  const get = (field: string, fallback: string) => {
+    const key = `game.${meta.id}.${field}`;
+    const value = t(key);
+    return value === key ? fallback : value;
+  };
+  const categoryKey = CATEGORY_KEYS[meta.category];
+  const categoryValue = categoryKey ? t(categoryKey) : meta.category;
+  return {
+    name: get('name', meta.name),
+    tagline: get('tagline', meta.tagline),
+    instructions: get('instructions', meta.instructions),
+    controls: get('controls', meta.controls),
+    categoryLabel: categoryKey && categoryValue !== categoryKey ? categoryValue : meta.category,
+  };
+}
+/** Resolve a generic icon display name (fruit/card tiles) with its id as fallback. */
+export function iconLabel(t: TFn, icon: string): string {
+  const key = `game.icon.${icon}`;
+  const value = t(key);
+  return value === key ? icon : value;
+}
 
 export interface Palette5 {
   body: string;
@@ -154,11 +187,12 @@ export function GameHud({
   right?: ReactNode;
   extra?: ReactNode;
 }) {
+  const { t } = useApp();
   const pct = Math.max(0, Math.min(100, (timeLeft / totalTime) * 100));
   return (
     <div className="gm-hud">
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="gm-hud-pill" aria-label="Score">
+        <span className="gm-hud-pill" aria-label={t('game.scoreAria')}>
           <Star size={14} color={accent} />
           {Math.round(score)}
           <span style={{ opacity: 0.55, fontWeight: 600 }}>/ {scoreCap}</span>
@@ -166,11 +200,11 @@ export function GameHud({
         {extra}
       </div>
       <div className="flex items-center gap-2" style={{ flex: '1 1 150px', justifyContent: 'flex-end' }}>
-        <span className="gm-hud-pill" aria-label="Time left">
+        <span className="gm-hud-pill" aria-label={t('game.timeLeftAria')}>
           <Clock size={14} color={accent} />
           {Math.max(0, Math.ceil(timeLeft))}s
         </span>
-        <div className={`gm-timebar ${pct < 22 ? 'gm-low' : ''}`} role="progressbar" aria-label="Time left" aria-valuenow={Math.round(timeLeft)} aria-valuemin={0} aria-valuemax={totalTime}>
+        <div className={`gm-timebar ${pct < 22 ? 'gm-low' : ''}`} role="progressbar" aria-label={t('game.timeLeftAria')} aria-valuenow={Math.round(timeLeft)} aria-valuemin={0} aria-valuemax={totalTime}>
           <span style={{ width: `${pct}%` }} />
         </div>
         {right}
@@ -198,30 +232,32 @@ export function GameIntro({
   howTo?: ReactNode;
   children?: ReactNode;
 }) {
+  const { t, locale } = useApp();
+  const gm = localizedGameMeta(t, meta);
   return (
     <div className="gm-overlay" style={{ background: 'linear-gradient(180deg, rgba(14,9,42,0.88), rgba(20,12,56,0.82))' }}>
       <div className="gm-intro-card">
         <span className="gm-label" style={{ color: accent }}>
-          {meta.category} mini-game
+          {t('game.miniGame', { category: gm.categoryLabel.toLocaleLowerCase(locale) })}
         </span>
-        <h3 className="gm-title">{meta.name}</h3>
-        <p className="gm-sub">{meta.tagline}</p>
-        <p style={{ fontSize: 13.5, margin: '4px 0 0', maxWidth: 470, color: 'rgba(255,255,255,0.92)' }}>{meta.instructions}</p>
+        <h3 className="gm-title">{gm.name}</h3>
+        <p className="gm-sub">{gm.tagline}</p>
+        <p style={{ fontSize: 13.5, margin: '4px 0 0', maxWidth: 470, color: 'rgba(255,255,255,0.92)' }}>{gm.instructions}</p>
         {children}
         {howTo && <div className="gm-howto">{howTo}</div>}
         <div className="gm-chiprow" style={{ marginTop: 2 }}>
           <span className="gm-chip">
-            <Trophy size={12} /> Local best: {best}
+            <Trophy size={12} /> {t('game.localBest', { score: best })}
           </span>
           <span className="gm-chip">
-            <Star size={12} /> Max score: {meta.scoreCap}
+            <Star size={12} /> {t('game.maxScore', { cap: meta.scoreCap })}
           </span>
-          <span className="gm-chip">Playing as {petName} the {characterName}</span>
+          <span className="gm-chip">{t('game.playingAs', { pet: petName, character: characterName })}</span>
         </div>
         <button className="pw-btn pw-btn-lg" style={{ marginTop: 8, background: `linear-gradient(120deg, ${accent}, var(--primary-2, #ff8fb8))`, color: '#160f33' }} onClick={onStart} autoFocus>
-          Start game
+          {t('game.start')}
         </button>
-        <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.62)', margin: '2px 0 0' }}>Controls: {meta.controls}</p>
+        <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.62)', margin: '2px 0 0' }}>{t('game.controls', { controls: gm.controls })}</p>
       </div>
     </div>
   );
@@ -237,7 +273,7 @@ export function GameOver({
   onRestart,
   note,
   detail,
-  label = "Time's up",
+  label,
 }: {
   meta: GameMeta;
   score: number;
@@ -251,18 +287,20 @@ export function GameOver({
   /** Short heading above the game name. Defaults to "Time's up". */
   label?: string;
 }) {
+  const { t } = useApp();
+  const gm = localizedGameMeta(t, meta);
   const pct = scoreCap > 0 ? score / scoreCap : 0;
-  const rating = pct >= 0.8 ? 'Legendary!' : pct >= 0.55 ? 'Great job!' : pct >= 0.3 ? 'Nice one!' : 'Good try!';
+  const rating = pct >= 0.8 ? t('game.rating.legendary') : pct >= 0.55 ? t('game.rating.great') : pct >= 0.3 ? t('game.rating.nice') : t('game.rating.try');
   const stars = pct >= 0.8 ? 3 : pct >= 0.5 ? 2 : pct >= 0.2 ? 1 : 0;
   return (
     <div className="gm-overlay">
       <div className="gm-intro-card">
-        <span className="gm-label">{label}</span>
-        <h3 className="gm-title">{meta.name} finished</h3>
-        <div className="gm-score-big" aria-label={`Final score ${score}`}>
+        <span className="gm-label">{label ?? t('game.timeUp')}</span>
+        <h3 className="gm-title">{t('game.finished', { game: gm.name })}</h3>
+        <div className="gm-score-big" aria-label={t('game.finalScore', { score })}>
           {score}
         </div>
-        <div style={{ display: 'flex', gap: 4 }} aria-label={`${stars} of 3 stars`}>
+        <div style={{ display: 'flex', gap: 4 }} aria-label={t('game.stars', { stars })}>
           {[0, 1, 2].map((i) => (
             <Star key={i} size={22} fill={i < stars ? palette.accent : 'transparent'} color={i < stars ? palette.accent : 'rgba(255,255,255,0.35)'} />
           ))}
@@ -273,9 +311,9 @@ export function GameOver({
         {note && <p className="gm-sub">{note}</p>}
         <div className="gm-chiprow">
           <span className="gm-chip">
-            <Trophy size={12} /> Local best: {Math.max(best, score)}
+            <Trophy size={12} /> {t('game.localBest', { score: Math.max(best, score) })}
           </span>
-          <span className="gm-chip">Max {scoreCap}</span>
+          <span className="gm-chip">{t('game.max', { cap: scoreCap })}</span>
         </div>
         <button
           className="pw-btn pw-btn-lg"
@@ -283,9 +321,9 @@ export function GameOver({
           onClick={onRestart}
           disabled={submitting}
         >
-          <RotateCcw size={17} /> {submitting ? 'Saving score…' : 'Play again'}
+          <RotateCcw size={17} /> {submitting ? t('game.saving') : t('game.playAgain')}
         </button>
-        <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.62)', margin: 0 }}>Rewards are added to your account by the PAWBIT server after each run.</p>
+        <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.62)', margin: 0 }}>{t('game.rewardsNote')}</p>
       </div>
     </div>
   );

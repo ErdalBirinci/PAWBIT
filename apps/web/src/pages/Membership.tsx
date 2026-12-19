@@ -1,46 +1,46 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Check, CreditCard, Crown, Info, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { ApiError, api, errorMessage } from '../lib/api';
 import { useApp, useAsync } from '../lib/store';
 import { ErrorBox, PageHeader, PageLoader, Pill, Spinner } from '../components/ui';
 
-const ENTITLEMENT_LABELS: { key: string; label: string }[] = [
-  { key: 'petSlots', label: 'Pet slots' },
-  { key: 'aiDailyLimit', label: 'AI chats per day' },
-  { key: 'memoryDepth', label: 'Memories used per AI reply' },
-  { key: 'diaryHistoryDays', label: 'Diary history' },
-  { key: 'voice', label: 'Voice interaction' },
-  { key: 'premiumOutfits', label: 'Exclusive outfits' },
-  { key: 'premiumHabitats', label: 'Exclusive habitats' },
-  { key: 'advancedStats', label: 'Advanced statistics' },
-  { key: 'exclusiveEvents', label: 'Exclusive seasonal rewards' },
+const ENTITLEMENT_LABELS: { key: string; labelKey: string }[] = [
+  { key: 'petSlots', labelKey: 'membership.ent.petSlots' },
+  { key: 'aiDailyLimit', labelKey: 'membership.ent.aiDailyLimit' },
+  { key: 'memoryDepth', labelKey: 'membership.ent.memoryDepth' },
+  { key: 'diaryHistoryDays', labelKey: 'membership.ent.diaryHistoryDays' },
+  { key: 'voice', labelKey: 'membership.ent.voice' },
+  { key: 'premiumOutfits', labelKey: 'membership.ent.premiumOutfits' },
+  { key: 'premiumHabitats', labelKey: 'membership.ent.premiumHabitats' },
+  { key: 'advancedStats', labelKey: 'membership.ent.advancedStats' },
+  { key: 'exclusiveEvents', labelKey: 'membership.ent.exclusiveEvents' },
 ];
 
-function renderEntitlement(key: string, v: any): string {
+function renderEntitlement(key: string, v: any, t: (key: string, vars?: Record<string, string | number>) => string): string {
   if (v === null || v === undefined) return '—';
-  if (typeof v === 'boolean') return v ? 'Included' : 'Not included';
-  if (key === 'diaryHistoryDays') return v >= 36500 ? 'Full history' : `${v} days`;
+  if (typeof v === 'boolean') return v ? t('membership.ent.included') : t('membership.ent.notIncluded');
+  if (key === 'diaryHistoryDays') return v >= 36500 ? t('membership.ent.fullHistory') : t('membership.ent.days', { count: v });
   return String(v);
 }
 
 export default function Membership() {
-  const { refresh, toast } = useApp();
+  const { refresh, toast, t, locale } = useApp();
   const [params, setParams] = useSearchParams();
   const billing = useAsync<any>(() => api('/billing'), []);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'info' | 'warn'; textKey?: string; text?: string } | null>(null);
   const checkout = params.get('checkout');
 
   useEffect(() => {
     if (checkout === 'success') {
-      setNotice({ tone: 'info', text: 'Checkout complete. Your plan updates as soon as Stripe confirms the payment (usually a few seconds). Reload this page to see the latest status.' });
+      setNotice({ tone: 'info', textKey: 'membership.notice.checkoutSuccess' });
       void refresh();
       const id = window.setTimeout(() => billing.reload(), 2500);
       return () => window.clearTimeout(id);
     }
     if (checkout === 'cancelled') {
-      setNotice({ tone: 'warn', text: 'Checkout was cancelled. Nothing was charged — your current plan stays the same.' });
+      setNotice({ tone: 'warn', textKey: 'membership.notice.checkoutCancelled' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkout]);
@@ -75,7 +75,7 @@ export default function Membership() {
     setBusy('dev-' + tier);
     try {
       await api('/billing/dev-set-tier', { body: { tier } });
-      toast(`Developer billing switch: plan set to ${tier}.`, 'success');
+      toast(t('membership.toast.devSwitch', { tier }), 'success');
       billing.reload();
       await refresh();
     } catch (err) {
@@ -85,10 +85,10 @@ export default function Membership() {
     }
   }
 
-  if (billing.loading && !billing.data) return <PageLoader label="Loading membership…" />;
+  if (billing.loading && !billing.data) return <PageLoader label={t('membership.loading')} />;
   if (billing.error && !billing.data) return <ErrorBox message={billing.error} onRetry={billing.reload} />;
   const d = billing.data;
-  if (!d) return <ErrorBox message="Membership details are unavailable." onRetry={billing.reload} />;
+  if (!d) return <ErrorBox message={t('membership.unavailable')} onRetry={billing.reload} />;
   const isPremium = d.tier === 'premium';
   const ent = d.entitlements || {};
   const freeEnt = { petSlots: 2, aiDailyLimit: 20, memoryDepth: 6, diaryHistoryDays: 14, voice: false, premiumOutfits: false, premiumHabitats: false, advancedStats: false, exclusiveEvents: false };
@@ -97,11 +97,11 @@ export default function Membership() {
   return (
     <div className="pw-page">
       <PageHeader
-        eyebrow="Membership"
-        title="Free to enjoy. Premium when you want more."
-        subtitle="Core care, all 10 mini-games and evolution are always free. Premium adds more space, deeper memory and extras — it never gates feeding, health or recovery."
+        eyebrow={t('membership.eyebrow')}
+        title={t('membership.title')}
+        subtitle={t('membership.subtitle')}
         actions={
-          <Pill tone={isPremium ? 'gold' : 'lav'}>{isPremium ? <Crown size={12} /> : <Sparkles size={12} />} Current plan: {isPremium ? 'Premium' : 'Free'}</Pill>
+          <Pill tone={isPremium ? 'gold' : 'lav'}>{isPremium ? <Crown size={12} /> : <Sparkles size={12} />} {t('membership.currentPlan', { plan: isPremium ? t('membership.premium') : t('membership.free') })}</Pill>
         }
       />
 
@@ -109,42 +109,42 @@ export default function Membership() {
         <div className="pw-card p-4 mb-5 flex items-start gap-3" style={{ borderColor: notice.tone === 'warn' ? 'rgba(255,209,102,.5)' : 'rgba(127,216,255,.45)' }}>
           <Info size={18} className="shrink-0 mt-0.5" style={{ color: notice.tone === 'warn' ? 'var(--gold)' : 'var(--sky)' }} />
           <div className="flex-1 text-sm">
-            <p className="font-bold">{notice.tone === 'warn' ? 'Payments unavailable' : 'Checkout update'}</p>
-            <p className="pw-muted mt-0.5 leading-relaxed">{notice.text}</p>
-            <p className="text-[11px] pw-faint mt-1">Server status: Stripe {d.stripeConfigured ? 'is configured' : 'is not configured (STRIPE_SECRET_KEY / STRIPE_PRICE_ID missing)'}.</p>
+            <p className="font-bold">{notice.tone === 'warn' ? t('membership.paymentsUnavailable') : t('membership.checkoutUpdate')}</p>
+            <p className="pw-muted mt-0.5 leading-relaxed">{notice.textKey ? t(notice.textKey) : notice.text}</p>
+            <p className="text-[11px] pw-faint mt-1">{d.stripeConfigured ? t('membership.stripeConfigured') : t('membership.stripeNotConfigured')}</p>
           </div>
-          <button className="pw-icon-btn !w-8 !h-8 shrink-0" onClick={clearCheckoutParam} aria-label="Dismiss notice"><X size={14} /></button>
+          <button className="pw-icon-btn !w-8 !h-8 shrink-0" onClick={clearCheckoutParam} aria-label={t('membership.dismissNotice')}><X size={14} /></button>
         </div>
       )}
 
-      <div className="grid lg:grid-cols-2 gap-5 items-stretch mb-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch mb-5">
         {/* Free plan */}
         <section className="pw-card p-6 flex flex-col">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display font-semibold text-2xl">{d.plans?.free?.name || 'Free'}</h2>
-            {!isPremium && <span className="pw-chip pw-chip-mint"><Check size={12} /> Your plan</span>}
+            <h2 className="font-display font-semibold text-2xl">{d.plans?.free?.name || t('membership.free')}</h2>
+            {!isPremium && <span className="pw-chip pw-chip-mint"><Check size={12} /> {t('membership.yourPlan')}</span>}
           </div>
-          <p className="font-display font-semibold text-4xl mt-2">{d.plans?.free?.price || '0'} <span className="text-sm pw-muted font-normal">coins never required</span></p>
+          <p className="font-display font-semibold text-4xl mt-2">{d.plans?.free?.price || '0'} <span className="text-sm pw-muted font-normal">{t('membership.coinsNeverRequired')}</span></p>
           <ul className="mt-4 space-y-2 text-sm flex-1">
             {(d.plans?.free?.features || []).map((f: string) => (
               <li key={f} className="flex items-start gap-2"><Check size={15} className="text-[var(--mint)] shrink-0 mt-0.5" /> <span>{f}</span></li>
             ))}
           </ul>
-          {!isPremium && <p className="text-xs pw-faint mt-5">You are on the Free plan. No payment method is stored.</p>}
+          {!isPremium && <p className="text-xs pw-faint mt-5">{t('membership.freePlanNote')}</p>}
         </section>
 
         {/* Premium plan */}
         <section className="pw-card p-6 flex flex-col relative overflow-hidden" style={{ borderColor: 'rgba(255,209,102,.5)', background: 'linear-gradient(150deg, rgba(255,209,102,.12), rgba(139,108,255,.10)), var(--card-grad)' }}>
           <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full" style={{ background: 'radial-gradient(circle, rgba(255,209,102,.25), transparent 70%)' }} aria-hidden />
           <div className="flex items-center justify-between gap-2 relative">
-            <h2 className="font-display font-semibold text-2xl flex items-center gap-2"><Crown size={22} className="text-[var(--gold)]" /> {d.plans?.premium?.name || 'Premium'}</h2>
-            {isPremium && <span className="pw-chip pw-chip-gold"><Check size={12} /> Active</span>}
+            <h2 className="font-display font-semibold text-2xl flex items-center gap-2"><Crown size={22} className="text-[var(--gold)]" /> {d.plans?.premium?.name || t('membership.premium')}</h2>
+            {isPremium && <span className="pw-chip pw-chip-gold"><Check size={12} /> {t('membership.active')}</span>}
           </div>
           <p className="font-display font-semibold text-4xl mt-2 relative">{d.plans?.premium?.price || ''}</p>
           {d.plans?.premium?.billingNote && (
             <p className="text-xs pw-muted mt-2 relative leading-relaxed">
               {d.plans.premium.billingNote}{' '}
-              <a href="/terms#membership" className="underline text-[var(--lav)]">Subscription and withdrawal terms</a>
+              <Link to="/terms#membership" className="underline text-[var(--lav)]">{t('membership.subscriptionTerms')}</Link>
             </p>
           )}
           <ul className="mt-4 space-y-2 text-sm flex-1 relative">
@@ -155,21 +155,21 @@ export default function Membership() {
           <div className="mt-5 space-y-2 relative">
             {!isPremium ? (
               <button className="pw-btn pw-btn-gold w-full" onClick={() => startStripeFlow('checkout')} disabled={busy === 'checkout'}>
-                {busy === 'checkout' ? <Spinner size={15} /> : <CreditCard size={15} />} {d.stripeConfigured ? 'Upgrade with Stripe Checkout' : 'Upgrade — payments not configured'}
+                {busy === 'checkout' ? <Spinner size={15} /> : <CreditCard size={15} />} {d.stripeConfigured ? t('membership.upgradeStripe') : t('membership.upgradeNoPayments')}
               </button>
             ) : (
               <button className="pw-btn pw-btn-secondary w-full" onClick={() => startStripeFlow('portal')} disabled={busy === 'portal'}>
-                {busy === 'portal' ? <Spinner size={15} /> : <CreditCard size={15} />} Manage billing in Stripe portal
+                {busy === 'portal' ? <Spinner size={15} /> : <CreditCard size={15} />} {t('membership.manageBilling')}
               </button>
             )}
             {!d.stripeConfigured && !isPremium && (
               <p className="text-xs pw-muted leading-relaxed">
-                Stripe payments are unavailable on this server: <code>STRIPE_SECRET_KEY</code>, <code>STRIPE_PRICE_ID</code> and <code>STRIPE_WEBHOOK_SECRET</code> are not set. No charge is made and no upgrade happens. See the deployment docs to enable real payments.
+                {t('membership.stripeUnavailable')}
               </p>
             )}
             {sub && (
               <p className="text-[11px] pw-faint">
-                Subscription: {sub.tier} · {sub.status} · via {sub.provider}{sub.currentPeriodEnd ? ` · renews/ends ${new Date(sub.currentPeriodEnd).toLocaleDateString()}` : ''}
+                {t('membership.subscriptionLine', { tier: sub.tier, status: sub.status, provider: sub.provider, renewal: sub.currentPeriodEnd ? t('membership.renewal', { date: new Date(sub.currentPeriodEnd).toLocaleDateString(locale) }) : '' })}
               </p>
             )}
           </div>
@@ -179,39 +179,39 @@ export default function Membership() {
       {d.devBilling && (
         <div className="pw-card p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style={{ borderColor: 'rgba(201,184,255,.5)' }}>
           <div>
-            <p className="font-bold text-sm">Developer billing switch</p>
-            <p className="text-xs pw-muted">This server has PAWBIT_DEV_BILLING enabled (never in production). Use it to test Premium features without a payment provider.</p>
+            <p className="font-bold text-sm">{t('membership.devTitle')}</p>
+            <p className="text-xs pw-muted">{t('membership.devDesc')}</p>
           </div>
           <div className="flex gap-2 shrink-0">
             <button className="pw-btn pw-btn-secondary pw-btn-sm" onClick={() => devSwitch('free')} disabled={!!busy || !isPremium}>
-              {busy === 'dev-free' ? <Spinner size={13} /> : null} Set Free
+              {busy === 'dev-free' ? <Spinner size={13} /> : null} {t('membership.setFree')}
             </button>
             <button className="pw-btn pw-btn-gold pw-btn-sm" onClick={() => devSwitch('premium')} disabled={!!busy || isPremium}>
-              {busy === 'dev-premium' ? <Spinner size={13} /> : <Crown size={13} />} Set Premium
+              {busy === 'dev-premium' ? <Spinner size={13} /> : <Crown size={13} />} {t('membership.setPremium')}
             </button>
           </div>
         </div>
       )}
 
       <div className="pw-card p-5">
-        <h2 className="font-display font-semibold text-xl mb-3 flex items-center gap-2"><ShieldCheck size={18} className="text-[var(--mint)]" /> Your current benefits</h2>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {ENTITLEMENT_LABELS.map(({ key, label }) => {
+        <h2 className="font-display font-semibold text-xl mb-3 flex items-center gap-2"><ShieldCheck size={18} className="text-[var(--mint)]" /> {t('membership.benefitsTitle')}</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {ENTITLEMENT_LABELS.map(({ key, labelKey }) => {
             const val = ent[key];
             const included = typeof val === 'boolean' ? val : true;
             return (
               <div key={key} className="pw-panel p-3 flex items-center justify-between gap-3">
-                <span className="text-sm pw-muted">{label}</span>
+                <span className="text-sm pw-muted">{t(labelKey)}</span>
                 <span className="text-sm font-extrabold flex items-center gap-1.5" style={{ color: included ? 'var(--text)' : 'var(--faint)' }}>
                   {included ? <Check size={14} className="text-[var(--mint)]" /> : <X size={14} />}
-                  {renderEntitlement(key, val)}
+                  {renderEntitlement(key, val, t)}
                 </span>
               </div>
             );
           })}
         </div>
         <p className="text-xs pw-muted mt-4 leading-relaxed">
-          Free plan for comparison: {ENTITLEMENT_LABELS.slice(0, 4).map(({ key, label }) => `${label}: ${renderEntitlement(key, (freeEnt as any)[key])}`).join(' · ')}. Voice, exclusive outfits, exclusive habitats, advanced statistics and exclusive seasonal rewards are Premium only. Entitlements are calculated on the server from your subscription, so they stay correct across devices.
+          {t('membership.freeComparison', { list: ENTITLEMENT_LABELS.slice(0, 4).map(({ key, labelKey }) => `${t(labelKey)}: ${renderEntitlement(key, (freeEnt as any)[key], t)}`).join(' · ') })}
         </p>
       </div>
     </div>

@@ -21,6 +21,7 @@ import {
   trackAnalytics,
 } from './domain';
 import { authRouter } from './routes/auth';
+import { localizeStoredI18n, requestLocale, tMessage, type Locale } from './i18n';
 import { petsRouter } from './routes/pets';
 import { aiRouter } from './routes/ai';
 import { gamesRouter } from './routes/games';
@@ -91,7 +92,7 @@ export function createApp(env: Env, db: DB): express.Express {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Pawbit-Locale, Accept-Language');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     }
     if (req.method === 'OPTIONS') {
@@ -111,6 +112,33 @@ export function createApp(env: Env, db: DB): express.Express {
   );
 
   app.use(attachSession(db));
+  // Resolve request language and localize top-level API messages (errors, success messages, validation notes).
+  app.use((req, res, next) => {
+    const locale: Locale = requestLocale(req, db);
+    (req as AuthedRequest).locale = locale;
+    const originalJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (body && typeof body === 'object' && !Array.isArray(body)) {
+        const source = body as Record<string, unknown>;
+        const out: Record<string, unknown> = { ...source };
+        if (typeof out.error === 'string') out.error = tMessage(locale, out.error);
+        if (typeof out.message === 'string') out.message = tMessage(locale, out.message);
+        if (typeof out.note === 'string') out.note = tMessage(locale, out.note);
+        if (Array.isArray(out.issues)) {
+          out.issues = out.issues.map((item) => {
+            if (item && typeof item === 'object' && typeof (item as { message?: unknown }).message === 'string') {
+              return { ...(item as Record<string, unknown>), message: tMessage(locale, (item as { message: string }).message) };
+            }
+            return item;
+          });
+        }
+        originalJson(out);
+        return;
+      }
+      originalJson(body);
+    }) as typeof res.json;
+    next();
+  });
   app.use(csrfGuard(env.allowedOrigins));
 
   // General API rate limit.
@@ -139,16 +167,21 @@ export function createApp(env: Env, db: DB): express.Express {
     const rows = db
       .prepare('SELECT id, kind, title, body, data_json, read_at, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 60')
       .all(req.userId!) as Record<string, unknown>[];
+    const locale = (req.locale as Locale | undefined) || requestLocale(req, db);
     res.json({
-      notifications: rows.map((n) => ({
-        id: n.id,
-        kind: n.kind,
-        title: n.title,
-        body: n.body,
-        data: JSON.parse(String(n.data_json || '{}')),
-        readAt: n.read_at,
-        createdAt: n.created_at,
-      })),
+      notifications: rows.map((n) => {
+        const rawData = JSON.parse(String(n.data_json || '{}')) as Record<string, unknown>;
+        const loc = localizeStoredI18n(locale, rawData);
+        return {
+          id: n.id,
+          kind: n.kind,
+          title: locale !== 'en' && loc.title ? loc.title : n.title,
+          body: locale !== 'en' && loc.body ? loc.body : n.body,
+          data: loc.cleanData,
+          readAt: n.read_at,
+          createdAt: n.created_at,
+        };
+      }),
     });
   });
   app.post('/api/notifications/read-all', requireAuthLocal, (req: AuthedRequest, res) => {

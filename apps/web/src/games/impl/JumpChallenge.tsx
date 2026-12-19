@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Heart } from 'lucide-react';
 import { PetCanvas } from '../../components/PetCanvas';
+import { useApp } from '../../lib/store';
 import type { GameProps } from '../contract';
 import { FloatingText, GameHud, GameIntro, GameOver, clampScore, stageBg, useBest, useGameFinish, useRafLoop, useKeys, type Palette5 } from '../shared';
 
@@ -68,6 +69,7 @@ const INIT: GameState = {
 
 export default function JumpChallenge({ meta, characterId, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [view, setView] = useState<{ score: number; timeLeft: number; playerH: number; hits: number; cleared: number; obstacles: Obstacle[]; floats: Float[]; scroll: number; invuln: number }>({
     score: 0,
@@ -184,7 +186,7 @@ export default function JumpChallenge({ meta, characterId, characterName, petNam
             s.hits += 1;
             s.invuln = 1.4;
             o.scored = true;
-            s.floats.push({ id: s.nextId++, text: 'Ouch!', x: PLAYER_X + 4, y: GROUND + s.playerH + 18, color: '#FF8FB8', born: s.elapsed });
+            s.floats.push({ id: s.nextId++, text: t('game.jump.ouch'), x: PLAYER_X + 4, y: GROUND + s.playerH + 18, color: '#FF8FB8', born: s.elapsed });
           }
         }
         if (!o.scored && o.x + o.w < PLAYER_X - 4.2) {
@@ -229,16 +231,16 @@ export default function JumpChallenge({ meta, characterId, characterName, petNam
           scoreCap={scoreCap}
           accent={pal.accent}
           extra={
-            <span className="gm-hud-pill" aria-label={`${3 - view.hits} hearts left`}>
+            <span className="gm-hud-pill" aria-label={t('game.jump.heartsAria', { count: 3 - view.hits })}>
               {[0, 1, 2].map((i) => (
                 <Heart key={i} size={14} fill={i < 3 - view.hits ? '#FF6B7A' : 'transparent'} color={i < 3 - view.hits ? '#FF6B7A' : 'rgba(255,255,255,0.3)'} />
               ))}
-              <span style={{ marginLeft: 2 }}>{view.cleared} cleared</span>
+              <span style={{ marginLeft: 2 }}>{t('game.jump.cleared', { count: view.cleared })}</span>
             </span>
           }
         />
       )}
-      <div className="gm-stage" style={stageBg(pal)} onPointerDown={onPointerDown} role="application" aria-label="Jump over obstacles. Press Space or tap to jump, twice for a double jump.">
+      <div className="gm-stage" style={stageBg(pal)} onPointerDown={onPointerDown} role="application" aria-label={t('game.jump.stageAria')}>
         {/* Moon & hills */}
         <div style={{ position: 'absolute', right: '12%', top: '10%', width: 54, height: 54, borderRadius: 999, background: 'radial-gradient(circle at 36% 34%, #fff7d6, #ffd166 60%, #e8a93a)', boxShadow: '0 0 34px rgba(255,209,102,0.55)', zIndex: 0 }} />
         <div style={{ position: 'absolute', left: '-8%', bottom: `${GROUND - 2}%`, width: '56%', height: '30%', borderRadius: '50% 50% 0 0', background: 'rgba(139,108,255,0.22)', zIndex: 0 }} />
@@ -299,7 +301,7 @@ export default function JumpChallenge({ meta, characterId, characterName, petNam
         {view.floats.map((f) => (
           <FloatingText key={f.id} text={f.text} x={f.x} y={f.y} color={f.color} />
         ))}
-        {phase === 'playing' && <span className="gm-sr">{pu > 0 ? 'Invulnerable briefly' : ''}</span>}
+        {phase === 'playing' && <span className="gm-sr">{pu > 0 ? t('game.jump.invuln') : ''}</span>}
 
         {phase === 'ready' && (
           <GameIntro
@@ -311,14 +313,14 @@ export default function JumpChallenge({ meta, characterId, characterName, petNam
             onStart={begin}
             howTo={
               <>
-                <span className="gm-key">Space</span>
+                <span className="gm-key">{t('game.key.space')}</span>
                 <span className="gm-key">↑ / W</span>
-                <span className="gm-key">Click / Tap</span>
+                <span className="gm-key">{t('game.key.click')}</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              Three hearts. +5 for every obstacle you clear and 3 points per second of running. Press again in the air for a double jump. Survive for 60 seconds for a +50 finish bonus.
+              {t('game.jump.intro')}
             </p>
           </GameIntro>
         )}
@@ -332,9 +334,9 @@ export default function JumpChallenge({ meta, characterId, characterName, petNam
             best={best}
             submitting={submitting}
             onRestart={begin}
-            detail={`${view.cleared} obstacles cleared.`}
-            note={view.hits >= 3 ? 'Three bumps ended the run early.' : 'You ran the full 60 seconds and earned the +50 finish bonus!'}
-            label={view.hits >= 3 ? 'Out of hearts' : undefined}
+            detail={t('game.jump.detail', { count: view.cleared })}
+            note={view.hits >= 3 ? t('game.jump.noteHearts') : t('game.jump.noteTime')}
+            label={view.hits >= 3 ? t('game.jump.labelHearts') : undefined}
           />
         )}
       </div>

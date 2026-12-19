@@ -57,5 +57,5 @@ export const PetCanvas = memo(function PetCanvas({ characterId, stage, branchId,
     return () => cancelAnimationFrame(raf);
   }, [characterId, stage, branchId, equippedKey, animation, sleeping, particles, size]);
 
-  return <canvas ref={ref} className="pixel" role="img" aria-label={title || `${characterId} companion`} style={{ width: size, height: size }} />;
+  return <canvas ref={ref} className="pixel" role="img" aria-label={title || characterId} style={{ width: size, height: size }} />;
 });

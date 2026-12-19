@@ -9,13 +9,13 @@ import {
   makeContext,
   simulate,
   type CareContext,
-  type CoreStats,
   type PetAnimation,
   type PetMood,
   type PetState,
   type Stage,
   type StatKey,
 } from '@pawbit/engine';
+import { translate, type Locale } from './i18n';
 import type { FoodEntry, PetClient, PetDetail } from './types';
 
 export function contextNow(tz?: string, growthSpeed = 1): CareContext {
@@ -46,43 +46,41 @@ export function estimateFromDetail(detail: PetDetail | null, tz?: string): { pet
   return { pet: estimatePet(detail.pet, tz) };
 }
 
-export function stageLabel(stage: Stage | string): string {
+const STAGE_KEYS: Record<string, string> = {
+  egg: 'helper.stage.egg',
+  baby: 'helper.stage.baby',
+  child: 'helper.stage.child',
+  teen: 'helper.stage.teen',
+  adult: 'helper.stage.adult',
+  legendary: 'helper.stage.legendary',
+};
+
+export function stageLabel(stage: Stage | string, locale: Locale = 'en'): string {
+  const key = STAGE_KEYS[String(stage)];
+  if (key) return translate(locale, key);
   return (STAGE_LABELS as Record<string, string>)[stage] || String(stage);
 }
 
-export function moodLabel(pet: PetState | null): string {
+const MOOD_KEYS: Record<string, string> = {
+  egg: 'helper.mood.egg',
+  ecstatic: 'helper.mood.ecstatic',
+  happy: 'helper.mood.happy',
+  content: 'helper.mood.content',
+  neutral: 'helper.mood.neutral',
+  sad: 'helper.mood.sad',
+  hungry: 'helper.mood.hungry',
+  thirsty: 'helper.mood.thirsty',
+  dirty: 'helper.mood.dirty',
+  sleepy: 'helper.mood.sleepy',
+  sleeping: 'helper.mood.sleeping',
+  sick: 'helper.mood.sick',
+  tired: 'helper.mood.tired',
+};
+
+export function moodLabel(pet: PetState | null, locale: Locale = 'en'): string {
   if (!pet) return '';
   const mood: PetMood = pet.stage === 'egg' ? 'egg' : pet.sleeping ? 'sleeping' : pet.sick ? 'sick' : requireMood(pet);
-  switch (mood) {
-    case 'egg':
-      return 'Cozy in the egg';
-    case 'ecstatic':
-      return 'Over the moon';
-    case 'happy':
-      return 'Happy';
-    case 'content':
-      return 'Content';
-    case 'neutral':
-      return 'Doing okay';
-    case 'sad':
-      return 'A little down';
-    case 'hungry':
-      return 'Hungry';
-    case 'thirsty':
-      return 'Thirsty';
-    case 'dirty':
-      return 'Needs a bath';
-    case 'sleepy':
-      return 'Sleepy';
-    case 'sleeping':
-      return 'Fast asleep';
-    case 'sick':
-      return 'Not feeling well';
-    case 'tired':
-      return 'Tired';
-    default:
-      return 'Doing okay';
-  }
+  return translate(locale, MOOD_KEYS[mood] || 'helper.mood.neutral');
 }
 
 function requireMood(pet: PetState): PetMood {
@@ -126,27 +124,14 @@ export function petAnimation(pet: PetState | null): 'idle' | 'happy' | 'sad' | '
   return 'idle';
 }
 
-export const STAT_META: { key: StatKey; label: string; color: string }[] = [
-  { key: 'hunger', label: 'Hunger', color: '#FFB84D' },
-  { key: 'thirst', label: 'Thirst', color: '#7FD8FF' },
-  { key: 'happiness', label: 'Happiness', color: '#FF8FB8' },
-  { key: 'energy', label: 'Energy', color: '#FFE066' },
-  { key: 'hygiene', label: 'Hygiene', color: '#6FE7C8' },
-  { key: 'health', label: 'Health', color: '#FF7A6B' },
-  { key: 'friendship', label: 'Friendship', color: '#C9B8FF' },
-];
+export function warningText(key: StatKey, locale: Locale = 'en'): string {
+  const k = `helper.warning.${key}`;
+  const translated = translate(locale, k);
+  return translated === k ? translate(locale, 'helper.warning.default') : translated;
+}
 
-export const WARNING_TEXT: Record<string, string> = {
-  hunger: 'is getting hungry',
-  thirst: 'could use some water',
-  happiness: 'misses you',
-  energy: 'is sleepy',
-  hygiene: 'could use a bath',
-  health: 'is not feeling well',
-};
-
-export function warningSentence(petName: string, key: StatKey): string {
-  return `${petName} ${WARNING_TEXT[key] || 'needs a little care'}`;
+export function warningSentence(petName: string, key: StatKey, locale: Locale = 'en'): string {
+  return translate(locale, 'helper.warning.sentence', { name: petName, text: warningText(key, locale) });
 }
 
 export function warningsFor(pet: PetState | null): { key: StatKey; severity: 'low' | 'critical' }[] {
@@ -181,8 +166,3 @@ export function characterName(characterId: string): string {
   }
 }
 
-export function statsSummary(stats: CoreStats): string {
-  return `H ${Math.round(stats.hunger)} · T ${Math.round(stats.thirst)} · E ${Math.round(stats.energy)} · Joy ${Math.round(stats.happiness)}`;
-}
-
-export const STAT_KEYS_SHORT = ['hunger', 'thirst', 'happiness', 'energy', 'hygiene', 'health'] as const;

@@ -22,18 +22,18 @@ export default function Dashboard() {
     return { pets: petsRes.pets || [], slots: petsRes.slots, quests: questsRes.quests || [], eventQuests: questsRes.eventQuests || [], notifications: notifRes.notifications || [] };
   }, []);
 
-  if (dashboard.loading && !dashboard.data) return <PageLoader label="Checking on your companions…" />;
+  if (dashboard.loading && !dashboard.data) return <PageLoader label={t('dashx.loading')} />;
   if (dashboard.error && !dashboard.data) return <ErrorBox message={dashboard.error} onRetry={dashboard.reload} />;
   const d = dashboard.data!;
   const unread = d.notifications.filter((n: any) => !n.readAt).slice(0, 4);
   const questsDone = d.quests.filter((q: any) => q.complete && !q.claimed).length;
-  const displayName = me?.user.displayName || 'friend';
+  const displayName = me?.user.displayName || t('dashx.defaultName');
 
   async function claim(questId: string) {
     setClaiming(questId);
     try {
       const res = await api<any>(`/quests/${questId}/claim`, { body: {} });
-      toast(`Quest complete! +${res.claimed?.coins ?? 0} coins, +${res.claimed?.xp ?? 0} XP`, 'success', 'Reward claimed');
+      toast(t('dashx.questToast', { coins: res.claimed?.coins ?? 0, xp: res.claimed?.xp ?? 0 }), 'success', t('dashx.rewardClaimed'));
       dashboard.reload();
       void refresh();
     } catch (err) {
@@ -47,11 +47,11 @@ export default function Dashboard() {
     <div className="pw-page">
       <PageHeader
         eyebrow={t('dash.welcome') + ', ' + displayName}
-        title={d.pets.length > 0 ? `Your companions are glad to see you` : t('dash.title')}
-        subtitle={d.pets.length > 0 ? `${d.pets.length} of ${d.slots} pet slots used · ${me?.tier === 'premium' ? 'Premium member' : 'Free member'}` : 'Adopt your first friend and start your journey together.'}
+        title={d.pets.length > 0 ? t('dashx.titleWithPets') : t('dash.title')}
+        subtitle={d.pets.length > 0 ? t('dashx.slotsUsed', { count: d.pets.length, slots: d.slots, tier: me?.tier === 'premium' ? t('dashx.premiumMember') : t('dashx.freeMember') }) : t('dashx.subtitleEmpty')}
         actions={
           <>
-            <Link to="/arcade" className="pw-btn pw-btn-secondary pw-btn-sm"><Gamepad2 size={15} /> Arcade</Link>
+            <Link to="/arcade" className="pw-btn pw-btn-secondary pw-btn-sm"><Gamepad2 size={15} /> {t('dashx.arcade')}</Link>
             <Link to="/adopt" className="pw-btn pw-btn-sm"><Heart size={15} /> {t('dash.adopt')}</Link>
           </>
         }
@@ -63,29 +63,29 @@ export default function Dashboard() {
             <PixelIcon icon="gift" palette={['#FFE066', '#FF8FB8', '#8B6CFF']} size={38} />
             <div>
               <p className="font-bold text-sm flex items-center gap-2">
-                <Sparkles size={14} className="text-[var(--gold)]" /> Seasonal event live: {d.eventQuests[0].eventName}
+                <Sparkles size={14} className="text-[var(--gold)]" /> {t('dashx.eventLive', { name: d.eventQuests[0].eventName })}
               </p>
               <p className="pw-muted text-xs mt-0.5">{d.eventQuests[0].description || d.eventQuests[0].title}</p>
             </div>
           </div>
-          <Link to="/shop/seasonal" className="pw-btn pw-btn-sm pw-btn-secondary shrink-0">Visit seasonal shop <ArrowRight size={14} /></Link>
+          <Link to="/shop/seasonal" className="pw-btn pw-btn-sm pw-btn-secondary shrink-0">{t('dashx.visitSeasonalShop')} <ArrowRight size={14} /></Link>
         </div>
       )}
 
-      <div className="grid lg:grid-cols-[1.65fr_1fr] gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-5 items-start">
         {/* Left: pets */}
-        <div className="space-y-5">
+        <div className="space-y-5 min-w-0">
           {d.pets.length === 0 ? (
             <div className="pw-card p-6 sm:p-8">
               <EmptyState
                 icon={<PawPrint size={26} />}
                 title={t('dash.noPets')}
-                text="Pick any of the twelve original companions for free. Naming and hatching takes less than a minute."
+                text={t('dashx.noPetsText')}
                 action={<Link to="/adopt" className="pw-btn pw-btn-lg mt-2"><Heart size={17} /> {t('dash.adopt')}</Link>}
               />
               <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 mt-6 opacity-90">
                 {CHARACTERS.map((c) => (
-                  <Link key={c.id} to="/adopt" className="pw-panel p-1.5 grid place-items-center hover:border-[var(--lav)] transition-colors" title={`${c.name} the ${c.species}`}>
+                  <Link key={c.id} to="/adopt" className="pw-panel p-1.5 grid place-items-center hover:border-[var(--lav)] transition-colors" title={t('ui.characterShort', { name: c.name, species: c.species })}>
                     <PetCanvas characterId={c.id} stage="baby" size={62} particles={false} title={c.name} />
                     <span className="text-[10px] font-bold pw-muted mt-0.5">{c.name}</span>
                   </Link>
@@ -93,36 +93,36 @@ export default function Dashboard() {
               </div>
             </div>
           ) : (
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {d.pets.map((pet: any) => (
                 <PetCard key={pet.id} pet={pet} />
               ))}
             </div>
           )}
 
-          <div className="grid sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Link to="/arcade" className="pw-card pw-card-hover p-4 flex items-center gap-3">
               <span className="w-10 h-10 rounded-xl grid place-items-center" style={{ background: 'rgba(139,108,255,.22)', color: 'var(--lav)' }}><Gamepad2 size={19} /></span>
-              <span><span className="font-bold text-sm block">Mini-game arcade</span><span className="text-xs pw-muted">{GAMES.length} playable games</span></span>
+              <span><span className="font-bold text-sm block">{t('dashx.minigameTitle')}</span><span className="text-xs pw-muted">{t('dashx.gamesCount', { count: GAMES.length })}</span></span>
             </Link>
             <Link to="/shop" className="pw-card pw-card-hover p-4 flex items-center gap-3">
               <span className="w-10 h-10 rounded-xl grid place-items-center" style={{ background: 'rgba(255,209,102,.2)', color: 'var(--gold)' }}><Gift size={19} /></span>
-              <span><span className="font-bold text-sm block">Shop</span><span className="text-xs pw-muted">Food, outfits & decor</span></span>
+              <span><span className="font-bold text-sm block">{t('dashx.shopTitle')}</span><span className="text-xs pw-muted">{t('dashx.shopText')}</span></span>
             </Link>
             <Link to="/friends" className="pw-card pw-card-hover p-4 flex items-center gap-3">
               <span className="w-10 h-10 rounded-xl grid place-items-center" style={{ background: 'rgba(111,231,200,.18)', color: 'var(--mint)' }}><Users size={19} /></span>
-              <span><span className="font-bold text-sm block">Friends & visits</span><span className="text-xs pw-muted">Gifts and postcards</span></span>
+              <span><span className="font-bold text-sm block">{t('dashx.friendsTitle')}</span><span className="text-xs pw-muted">{t('dashx.friendsText')}</span></span>
             </Link>
           </div>
         </div>
 
         {/* Right column */}
-        <div className="space-y-4">
+        <div className="space-y-4 min-w-0">
           <div className="pw-card p-5">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display font-semibold text-xl">Wallet</h2>
+              <h2 className="font-display font-semibold text-xl">{t('dashx.wallet')}</h2>
               <Link to="/membership" className="text-xs font-extrabold text-[var(--lav)] hover:underline">
-                {me?.tier === 'premium' ? 'Premium' : 'Upgrade'}
+                {me?.tier === 'premium' ? t('dashx.premium') : t('dashx.upgrade')}
               </Link>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -135,14 +135,14 @@ export default function Dashboard() {
                 <p className="font-display font-semibold text-2xl mt-0.5">{me?.wallet.gems ?? 0}</p>
               </div>
             </div>
-            <p className="text-xs pw-muted mt-3">Earn coins from care, mini-games and daily quests. A small gem bonus can drop from great game runs.</p>
+            <p className="text-xs pw-muted mt-3">{t('dashx.walletTip')}</p>
           </div>
 
           <div className="pw-card p-5">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display font-semibold text-xl">Daily quests</h2>
+              <h2 className="font-display font-semibold text-xl">{t('dashx.dailyQuests')}</h2>
               <Link to="/quests" className="text-xs font-extrabold text-[var(--lav)] hover:underline flex items-center gap-1">
-                All {questsDone > 0 ? `(${questsDone} to claim)` : ''} <ArrowRight size={12} />
+                {t('dashx.all')} {questsDone > 0 ? t('dashx.toClaim', { count: questsDone }) : ''} <ArrowRight size={12} />
               </Link>
             </div>
             <div className="space-y-2.5">
@@ -172,11 +172,11 @@ export default function Dashboard() {
 
           <div className="pw-card p-5">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display font-semibold text-xl">Notifications</h2>
-              <Link to="/notifications" className="text-xs font-extrabold text-[var(--lav)] hover:underline">See all</Link>
+              <h2 className="font-display font-semibold text-xl">{t('common.notifications')}</h2>
+              <Link to="/notifications" className="text-xs font-extrabold text-[var(--lav)] hover:underline">{t('dashx.seeAll')}</Link>
             </div>
             {unread.length === 0 ? (
-              <p className="text-sm pw-muted flex items-center gap-2"><Bell size={15} /> You are all caught up.</p>
+              <p className="text-sm pw-muted flex items-center gap-2"><Bell size={15} /> {t('dashx.caughtUp')}</p>
             ) : (
               <div className="space-y-2.5">
                 {unread.map((n: any) => (

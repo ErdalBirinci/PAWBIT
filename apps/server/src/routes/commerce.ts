@@ -14,6 +14,10 @@ import {
   getFood,
   getItem,
   isEventActive,
+  localizeEventData,
+  localizeFood,
+  localizeItemData,
+  localizeQuest,
   isItemAvailable,
   levelFromXp,
   simulate,
@@ -41,6 +45,7 @@ import {
   userTimezone,
 } from '../domain';
 import { HttpError, ah, requireAuth } from '../http';
+import { notifText, type Locale } from '../i18n';
 import { cleanText, parseBody, parseParam } from '../validate';
 import type { RouteCtx } from './auth';
 
@@ -72,13 +77,20 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
   // ── Catalogue & shop ────────────────────────────────────────────────
   r.get('/shop', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = (req.locale as Locale) || 'en';
     const ctx = contextFor(db, userId, env);
     const activeEvents = getActiveEvents(ctx.dateKey);
+    const localeEvents = (list: typeof activeEvents) => list.map((e) => localizeEventData(e, locale));
+    const localizedEvents = localeEvents(activeEvents);
     res.json({
-      foods: FOODS.map((f) => ({ ...f, available: isItemAvailable(f, ctx.dateKey) })),
-      items: ITEMS.map((i) => ({ ...i, available: isItemAvailable(i, ctx.dateKey) })),
-      events: activeEvents.map((e) => ({ id: e.id, name: e.name, tagline: e.tagline, description: e.description, accent: e.accent, accent2: e.accent2, foodIds: e.foodIds, itemIds: e.itemIds, quest: e.quest })),
-      allEvents: SEASONAL_EVENTS.map((e) => ({ id: e.id, name: e.name, start: e.start, end: e.end, active: activeEvents.some((a) => a.id === e.id) })),
+      foods: FOODS.map((f) => ({ ...localizeFood(f, locale), available: isItemAvailable(f, ctx.dateKey) })),
+      items: ITEMS.map((i) => ({ ...localizeItemData(i, locale), available: isItemAvailable(i, ctx.dateKey) })),
+      events: localizedEvents.map((e) => ({ id: e.id, name: e.name, tagline: e.tagline, description: e.description, accent: e.accent, accent2: e.accent2, foodIds: e.foodIds, itemIds: e.itemIds, quest: e.quest })),
+      allEvents: SEASONAL_EVENTS.map((raw) => {
+        const e = localizeEventData(raw, locale);
+        const fmtDate = (d: { month: number; day: number }) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(Date.UTC(2026, d.month - 1, d.day)));
+        return { id: e.id, name: e.name, start: fmtDate(e.start), end: fmtDate(e.end), active: activeEvents.some((a) => a.id === e.id) };
+      }),
       wallet: getWallet(db, userId),
       dateKey: ctx.dateKey,
     });
@@ -123,6 +135,7 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
 
   r.get('/inventory', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = (req.locale as Locale) || 'en';
     const rows = inventoryRows(db, userId);
     const equippedRows = db
       .prepare('SELECT e.item_id, e.pet_id, p.name AS pet_name FROM equipment e JOIN pets p ON p.id = e.pet_id WHERE p.user_id = ?')
@@ -135,11 +148,11 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
     }
     const foods = rows
       .filter((x) => x.kind === 'food')
-      .map((x) => ({ ...FOOD_MAP[x.item_id], quantity: x.quantity }))
+      .map((x) => ({ ...localizeFood(FOOD_MAP[x.item_id], locale), quantity: x.quantity }))
       .filter((x) => x.id);
     const items = rows
       .filter((x) => x.kind === 'item')
-      .map((x) => ({ ...ITEM_MAP[x.item_id], quantity: x.quantity, equippedBy: equippedMap.get(x.item_id) || [] }))
+      .map((x) => ({ ...localizeItemData(ITEM_MAP[x.item_id], locale), quantity: x.quantity, equippedBy: equippedMap.get(x.item_id) || [] }))
       .filter((x) => x.id);
     const transactions = db
       .prepare('SELECT id, kind, currency, amount, meta_json, created_at FROM transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 60')
@@ -159,14 +172,15 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
   // ── Quests & achievements ──────────────────────────────────────────
   r.get('/quests', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = (req.locale as Locale) || 'en';
     const ctx = contextFor(db, userId, env);
-    const events = getActiveEvents(ctx.dateKey);
+    const events = getActiveEvents(ctx.dateKey).map((e) => localizeEventData(e, locale));
     const claimedDates = db
       .prepare('SELECT DISTINCT quest_date FROM quest_progress WHERE user_id = ? AND claimed_at IS NOT NULL ORDER BY quest_date DESC LIMIT 60')
       .all(userId) as { quest_date: string }[];
     res.json({
       dateKey: ctx.dateKey,
-      quests: questsFor(db, userId, ctx.dateKey),
+      quests: questsFor(db, userId, ctx.dateKey, locale),
       claimedDays: claimedDates.map((d) => d.quest_date),
       definitions: DAILY_QUESTS.map((q) => ({ id: q.id, target: q.target })),
       eventQuests: events.map((e) => ({ eventId: e.id, eventName: e.name, ...e.quest, accent: e.accent, accent2: e.accent2 })),
@@ -175,6 +189,7 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
 
   r.post('/quests/:id/claim', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = (req.locale as Locale) || 'en';
     const questId = parseParam(req.params.id, 'quest id');
     const def = DAILY_QUESTS.find((q) => q.id === questId);
     if (!def) throw new HttpError(404, 'Unknown quest.', 'not_found');
@@ -196,18 +211,18 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
         p.level = levelFromXp(p.experience);
         savePet(db, p, userId);
         pet = { id: p.id, level: p.level, experience: p.experience };
-        evaluateAchievements(db, userId, p, ctx);
+        evaluateAchievements(db, userId, p, ctx, locale);
         savePet(db, p, userId);
       }
       trackAnalytics(db, userId, 'quest_claimed', { questId });
-      return { ok: true, wallet, quests: questsFor(db, userId, ctx.dateKey), pet, claimed: { id: def.id, coins: def.coins, xp: def.xp } };
+      return { ok: true, wallet, quests: questsFor(db, userId, ctx.dateKey, locale), pet, claimed: { id: def.id, name: localizeQuest(def, locale).name, coins: def.coins, xp: def.xp } };
     });
     res.json(result);
   }));
 
   r.get('/achievements', requireAuth, ah((req, res) => {
     const userId = req.userId!;
-    const achievements = achievementsFor(db, userId);
+    const achievements = achievementsFor(db, userId, (req.locale as Locale) || 'en');
     res.json({
       achievements,
       unlocked: achievements.filter((a) => a.unlockedAt !== null).length,
@@ -217,6 +232,8 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
 
   // ── Membership & billing ───────────────────────────────────────────
   r.get('/billing', requireAuth, ah((req, res) => {
+    const locale = ((req as unknown as { locale?: Locale }).locale) || 'en';
+    const bt = (key: string) => notifText(locale, key);
     const userId = req.userId!;
     const sub = db.prepare('SELECT tier, status, provider, current_period_end, updated_at FROM subscriptions WHERE user_id = ?').get(userId) as Record<string, unknown> | undefined;
     res.json({
@@ -228,8 +245,8 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
       stripeConfigured: !!(env.stripeSecretKey && env.stripePriceId),
       devBilling: env.devBilling,
       plans: {
-        free: { name: 'Free', price: '0', features: ['2 pet slots', 'Core care, health & recovery', 'All 10 mini-games', 'Basic evolution & habitat', '20 AI chats per day', '14 days of diary history', 'Standard achievements'] },
-        premium: { name: 'Premium', price: '4.99 USD / month', billingNote: 'Recurring monthly subscription billed by Stripe. Cancel anytime in the billing portal; access continues until the end of the paid period. The final price, taxes and currency shown at checkout apply.', features: ['6 pet slots', '200 AI chats per day', 'Deep long-term memory (12 memories per reply)', 'Voice interaction', 'Exclusive outfits & habitats', 'Full diary history', 'Advanced statistics', 'Exclusive seasonal rewards'] },
+        free: { name: bt('bill.free.name'), price: '0', features: ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7'].map((k) => bt(`bill.free.${k}`)) },
+        premium: { name: bt('bill.premium.name'), price: bt('bill.premium.price'), billingNote: bt('bill.premium.note'), features: ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8'].map((k) => bt(`bill.premium.${k}`)) },
       },
     });
   }));
@@ -318,7 +335,7 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
       if (userId && db.prepare('SELECT 1 AS x FROM users WHERE id = ?').get(userId)) {
         const periodEnd = typeof obj.current_period_end === 'number' ? (obj.current_period_end as number) * 1000 : now + 31 * 86_400_000;
         setSub(userId, { tier: 'premium', status: 'active', provider: 'stripe', customerId: String(obj.customer || '') || null, subscriptionId: String(obj.subscription || '') || null, periodEnd });
-        notify(db, userId, 'system', 'Welcome to PAWBIT Premium!', 'Your membership is active. Enjoy more pets, deeper memory and exclusive items.', {});
+        notify(db, userId, 'system', 'Welcome to PAWBIT Premium!', 'Your membership is active. Enjoy more pets, deeper memory and exclusive items.', {}, { key: 'premiumWelcome.title', bodyKey: 'premiumWelcome.body' });
       }
     } else if (type === 'customer.subscription.updated' || type === 'customer.subscription.deleted') {
       const customerId = String(obj.customer || '');
@@ -336,13 +353,13 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
           subscriptionId: subId || null,
           periodEnd: typeof periodEndSec === 'number' ? periodEndSec * 1000 : null,
         });
-        if (!active) notify(db, row.user_id, 'system', 'Your Premium membership ended', 'Your account is back on the Free plan. Core pet care always stays available.', {});
+        if (!active) notify(db, row.user_id, 'system', 'Your Premium membership ended', 'Your account is back on the Free plan. Core pet care always stays available.', {}, { key: 'premiumEnded.title', bodyKey: 'premiumEnded.body' });
       }
     } else if (type === 'invoice.payment_failed') {
       const customerId = String(obj.customer || '');
       const row = db.prepare('SELECT user_id FROM subscriptions WHERE provider_customer_id = ?').get(customerId) as { user_id: string } | undefined;
       if (row) {
-        notify(db, row.user_id, 'system', 'Payment issue', 'We could not process your last payment. Please update your payment method. Your pet care is not affected.', {});
+        notify(db, row.user_id, 'system', 'Payment issue', 'We could not process your last payment. Please update your payment method. Your pet care is not affected.', {}, { key: 'paymentIssue.title', bodyKey: 'paymentIssue.body' });
       }
     }
     res.json({ received: true });

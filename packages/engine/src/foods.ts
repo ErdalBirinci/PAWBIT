@@ -1,7 +1,9 @@
 import type { FoodItem } from './types';
+import { localizedArray, localizedRecord } from './locale';
+import { localizeFood } from './localizeCatalog';
 
 /** 45 original foods across 8 categories. Values apply to real pet stats. */
-export const FOODS: FoodItem[] = [
+const RAW_FOODS: FoodItem[] = [
   // Fruits
   { id: 'apple', name: 'Crisp Apple', category: 'fruit', description: 'A crunchy orchard apple. A reliable everyday snack.', price: 6, currency: 'coins', rarity: 'common', hunger: 14, thirst: 6, happiness: 3, health: 4, energy: 1, icon: 'apple', palette: ['#E8504A', '#9E2B3A', '#7CC576'] },
   { id: 'banana', name: 'Sunny Banana', category: 'fruit', description: 'Sweet and soft. Gives a quick boost of energy.', price: 7, currency: 'coins', rarity: 'common', hunger: 13, thirst: 3, happiness: 4, health: 2, energy: 6, icon: 'banana', palette: ['#FFD44D', '#D9A21B', '#FFF2B8'] },
@@ -55,10 +57,16 @@ export const FOODS: FoodItem[] = [
   { id: 'frost-berry', name: 'Frost Berry', category: 'seasonal', description: 'A winter berry that tastes like fresh snow.', price: 12, currency: 'coins', rarity: 'uncommon', hunger: 9, thirst: 12, happiness: 10, health: 5, energy: 3, icon: 'berries', palette: ['#BDEBFF', '#6FA8FF', '#FFFFFF'], event: 'winter-wonderland' },
 ];
 
-export const FOOD_MAP: Record<string, FoodItem> = Object.fromEntries(FOODS.map((f) => [f.id, f]));
+export const FOODS: FoodItem[] = localizedArray(RAW_FOODS, (food, locale) => localizeFood(food, locale));
+
+/** Raw English source map used for id lookups (never localized). */
+export const FOOD_RAW_MAP: Record<string, FoodItem> = Object.fromEntries(RAW_FOODS.map((f) => [f.id, f]));
+
+export const FOOD_MAP: Record<string, FoodItem> = localizedRecord(FOOD_RAW_MAP, (food, locale) => localizeFood(food, locale));
 
 export function getFood(id: string): FoodItem | undefined {
-  return FOOD_MAP[id];
+  const food = FOOD_RAW_MAP[id];
+  return food ? localizeFood(food) : undefined;
 }
 
 export const FOOD_CATEGORIES = ['fruit', 'vegetable', 'snack', 'dessert', 'meal', 'treat', 'magical', 'seasonal'] as const;

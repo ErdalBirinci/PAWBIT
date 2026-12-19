@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Shovel } from 'lucide-react';
 import { PixelIcon } from '../../components/PixelIcon';
+import { useApp } from '../../lib/store';
 import type { GameProps } from '../contract';
 import { FloatingText, GameHud, GameIntro, GameOver, clampScore, stageBg, useBest, useGameFinish, useInterval, type Palette5 } from '../shared';
 
@@ -11,13 +12,8 @@ const TILES = COLS * ROWS;
 const TREASURES = 5;
 const DIGS = 11;
 
-const HINTS = [
-  { label: 'Burning hot!', color: '#FF6B7A' },
-  { label: 'Hot', color: '#FFB84D' },
-  { label: 'Warm', color: '#FFE066' },
-  { label: 'Cool', color: '#7FD8FF' },
-  { label: 'Cold', color: '#8FB4FF' },
-];
+const HINT_KEYS = ['game.treasure.hot1', 'game.treasure.hot2', 'game.treasure.hot3', 'game.treasure.hot4', 'game.treasure.hot5'];
+const HINT_COLORS = ['#FF6B7A', '#FFB84D', '#FFE066', '#7FD8FF', '#8FB4FF'];
 
 interface Tile {
   dug: boolean;
@@ -51,6 +47,8 @@ function hintFor(index: number, treasureSet: Set<number>): number {
 
 export default function TreasureHunt({ meta, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
+  const hintLabel = (hint: number) => t(HINT_KEYS[hint] || HINT_KEYS[4]);
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [tiles, setTiles] = useState<Tile[]>(() => buildTiles().tiles);
   const [digsLeft, setDigsLeft] = useState(DIGS);
@@ -59,6 +57,7 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
   const [score, setScore] = useState(0);
   const [floats, setFloats] = useState<{ id: number; text: string; x: number; y: number; color: string }[]>([]);
   const [note, setNote] = useState('');
+  const [overLabelKey, setOverLabelKey] = useState('');
   const [best, updateBest] = useBest(meta.id);
   const { push, finish, reset } = useGameFinish(onFinish, onScore, scoreCap);
 
@@ -71,7 +70,7 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
   const floatId = useRef(1);
 
   const endRun = useCallback(
-    (allFound: boolean, message: string) => {
+    (allFound: boolean, message: string, labelKey = '') => {
       if (endedRef.current) return;
       endedRef.current = true;
       const digs = digsRef.current;
@@ -81,6 +80,7 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
       updateBest(final);
       setScore(final);
       setNote(message);
+      setOverLabelKey(labelKey);
       setPhase('over');
     },
     [finish, updateBest],
@@ -103,6 +103,7 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
     setScore(0);
     setFloats([]);
     setNote('');
+    setOverLabelKey('');
     setPhase('playing');
   }, [push, reset]);
 
@@ -112,7 +113,7 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
       timeRef.current = Math.max(0, timeRef.current - 0.1);
       setTimeLeft(timeRef.current);
       if (timeRef.current <= 0) {
-        endRun(false, `The hunt ended with ${foundRef.current} of ${TREASURES} treasures found.`);
+        endRun(false, t('game.treasure.noteTimeout', { found: foundRef.current, total: TREASURES }));
       }
     },
     phase === 'playing' ? 100 : null,
@@ -141,16 +142,17 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
       setFloats((f) => [...f.slice(-6), { id: floatId.current++, text: '+30', x: fx, y: fy, color: '#FFE066' }]);
       if (foundRef.current >= TREASURES) {
         setTiles(nextTiles);
-        endRun(true, 'You found every treasure! Leftover digs and time became bonus points.');
+        endRun(true, t('game.treasure.noteAll'), 'game.treasure.labelAll');
         return;
       }
     } else {
       nextTiles[index].hint = hintFor(index, treasureRef.current);
-      setFloats((f) => [...f.slice(-6), { id: floatId.current++, text: HINTS[nextTiles[index].hint].label, x: fx, y: fy, color: HINTS[nextTiles[index].hint].color }]);
+      const hintIdx = nextTiles[index].hint;
+      setFloats((f) => [...f.slice(-6), { id: floatId.current++, text: hintLabel(hintIdx), x: fx, y: fy, color: HINT_COLORS[hintIdx] }]);
     }
     setTiles(nextTiles);
     if (digsRef.current <= 0) {
-      endRun(false, `Out of digs with ${foundRef.current} of ${TREASURES} treasures found.`);
+      endRun(false, t('game.treasure.noteDigs', { found: foundRef.current, total: TREASURES }), 'game.treasure.labelDigs');
     }
   };
 
@@ -165,11 +167,11 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
           accent={pal.accent}
           extra={
             <>
-              <span className="gm-hud-pill" aria-label="Treasures found">
+              <span className="gm-hud-pill" aria-label={t('game.treasure.foundAria')}>
                 <PixelIcon icon="crown" palette={['#FFD166', '#E09A1A', '#FFF2B8']} size={15} /> {found}/{TREASURES}
               </span>
-              <span className="gm-hud-pill" aria-label="Digs left">
-                <Shovel size={13} color={pal.accent} /> {digsLeft} digs
+              <span className="gm-hud-pill" aria-label={t('game.treasure.digsAria')}>
+                <Shovel size={13} color={pal.accent} /> {t('game.treasure.digsLeft', { count: digsLeft })}
               </span>
             </>
           }
@@ -178,7 +180,10 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
       <div className="gm-stage" style={{ ...stageBg(pal), padding: 12, display: 'flex', flexDirection: 'column' }}>
         <div style={{ flex: 1, display: 'grid', gridTemplateColumns: `repeat(${COLS}, 1fr)`, gridTemplateRows: `repeat(${ROWS}, 1fr)`, gap: 'clamp(5px, 1vw, 9px)', minHeight: 0, position: 'relative', zIndex: 1 }}>
           {tiles.map((tile, i) => {
-            const hint = tile.hint >= 0 ? HINTS[tile.hint] : null;
+            const hintText = tile.hint >= 0 ? hintLabel(tile.hint) : null;
+            const hintColor = tile.hint >= 0 ? HINT_COLORS[tile.hint] : null;
+            const row = Math.floor(i / COLS) + 1;
+            const col = (i % COLS) + 1;
             return (
               <button
                 key={i}
@@ -186,7 +191,7 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
                 className="gm-cell"
                 onClick={() => dig(i)}
                 disabled={phase !== 'playing' || tile.dug}
-                aria-label={tile.dug ? (tile.treasure ? `Treasure found at row ${Math.floor(i / COLS) + 1}, column ${(i % COLS) + 1}` : `Empty sand: ${hint?.label || ''}`) : `Undug sand tile, row ${Math.floor(i / COLS) + 1}, column ${(i % COLS) + 1}`}
+                aria-label={tile.dug ? (tile.treasure ? t('game.treasure.ariaFound', { row, col }) : t('game.treasure.ariaEmpty', { hint: hintText || '' })) : t('game.treasure.ariaUndug', { row, col })}
                 style={{
                   background: !tile.dug
                     ? 'linear-gradient(160deg, #e8c07a, #c98f4f 55%, #a56b33)'
@@ -204,9 +209,9 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
                     <span aria-hidden style={{ position: 'absolute', right: '20%', bottom: '22%', width: '9%', height: '9%', borderRadius: 999, background: 'rgba(120,70,25,0.35)' }} />
                   </>
                 )}
-                {tile.dug && tile.treasure && <PixelIcon icon="crown" palette={['#FFE066', '#E09A1A', '#FFF7D6']} size={40} title="Treasure" />}
-                {tile.dug && !tile.treasure && hint && (
-                  <span style={{ fontSize: 'clamp(9px, 1.6vw, 12px)', fontWeight: 800, color: hint.color, lineHeight: 1.1, padding: '0 3px' }}>{hint.label}</span>
+                {tile.dug && tile.treasure && <PixelIcon icon="crown" palette={['#FFE066', '#E09A1A', '#FFF7D6']} size={40} title={t('game.icon.treasure')} />}
+                {tile.dug && !tile.treasure && hintText && hintColor && (
+                  <span style={{ fontSize: 'clamp(9px, 1.6vw, 12px)', fontWeight: 800, color: hintColor, lineHeight: 1.1, padding: '0 3px' }}>{hintText}</span>
                 )}
               </button>
             );
@@ -227,18 +232,18 @@ export default function TreasureHunt({ meta, characterName, petName, palette, sc
             onStart={begin}
             howTo={
               <>
-                <span className="gm-key">Click / Tap</span>
-                <span className="gm-key">Tab + Enter</span>
+                <span className="gm-key">{t('game.key.click')}</span>
+                <span className="gm-key">{t('game.key.tab')}</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              5 treasures hide in the sand. You have {DIGS} digs. Each treasure gives +30 and empty tiles show how close the nearest treasure is. Find all 5 for big bonuses.
+              {t('game.treasure.intro')}
             </p>
           </GameIntro>
         )}
 
-        {phase === 'over' && <GameOver meta={meta} score={clampScore(score, scoreCap)} scoreCap={scoreCap} palette={pal} best={best} submitting={submitting} onRestart={begin} detail={`${found} of ${TREASURES} treasures found.`} note={note} label={note.startsWith('You found every treasure') ? 'All treasures found!' : note.startsWith('Out of digs') ? 'Out of digs' : undefined} />}
+        {phase === 'over' && <GameOver meta={meta} score={clampScore(score, scoreCap)} scoreCap={scoreCap} palette={pal} best={best} submitting={submitting} onRestart={begin} detail={t('game.treasure.detail', { found, total: TREASURES })} note={note} label={overLabelKey ? t(overLabelKey) : undefined} />}
       </div>
     </div>
   );

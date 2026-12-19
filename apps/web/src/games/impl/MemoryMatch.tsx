@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PixelIcon } from '../../components/PixelIcon';
+import { useApp } from '../../lib/store';
 import type { GameProps } from '../contract';
-import { GameHud, GameIntro, GameOver, stageBg, useBest, useGameFinish, useInterval, type Palette5 } from '../shared';
+import { GameHud, GameIntro, GameOver, iconLabel, stageBg, useBest, useGameFinish, useInterval, type Palette5 } from '../shared';
 
 const DURATION = 75;
 const PAIRS: { key: string; icon: string; palette: [string, string, string] }[] = [
@@ -43,6 +44,7 @@ function buildDeck(): Card[] {
 
 export default function MemoryMatch({ meta, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [cards, setCards] = useState<Card[]>(() => buildDeck());
   const [flipped, setFlipped] = useState<number[]>([]);
@@ -50,6 +52,7 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
   const [timeLeft, setTimeLeft] = useState(DURATION);
   const [score, setScore] = useState(0);
   const [note, setNote] = useState('');
+  const [won, setWon] = useState(false);
   const [best, updateBest] = useBest(meta.id);
   const { push, finish, reset } = useGameFinish(onFinish, onScore, scoreCap);
   const lockedRef = useRef(false);
@@ -75,12 +78,13 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
   };
 
   const endRun = useCallback(
-    (finalScore: number, message: string) => {
+    (finalScore: number, message: string, didWin: boolean) => {
       clearTimer();
       const final = finish(finalScore);
       updateBest(final);
       setScore(final);
       setNote(message);
+      setWon(didWin);
       setPhase('over');
     },
     [finish, updateBest],
@@ -96,6 +100,7 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
     setTimeLeft(DURATION);
     setScore(0);
     setNote('');
+    setWon(false);
     lockedRef.current = false;
     movesRef.current = 0;
     matchedRef.current = 0;
@@ -109,7 +114,7 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
       timeLeftRef.current = next;
       setTimeLeft(next);
       if (next <= 0) {
-        endRun(matchedRef.current * 10, 'The clock ran out before all pairs were found.');
+        endRun(matchedRef.current * 10, t('game.memory.timeUp'), false);
       }
     },
     phase === 'playing' ? 100 : null,
@@ -142,7 +147,15 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
           const timeBonus = Math.ceil(timeLeftRef.current) * 2;
           const efficiency = movesRef.current <= 10 ? 20 : 0;
           const final = totalMatched * 15 + timeBonus + efficiency;
-          endRun(final, `All pairs found in ${movesRef.current} moves! +${timeBonus} time bonus${efficiency ? ' +20 memory bonus' : ''}.`);
+          endRun(
+            final,
+            t('game.memory.win', {
+              moves: movesRef.current,
+              bonus: timeBonus,
+              memoryBonus: efficiency ? t('game.memory.memoryBonus') : '',
+            }),
+            true,
+          );
         }
       } else {
         lockedRef.current = true;
@@ -166,8 +179,8 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
           scoreCap={scoreCap}
           accent={pal.accent}
           extra={
-            <span className="gm-hud-pill" aria-label="Moves">
-              Moves: {moves}
+            <span className="gm-hud-pill" aria-label={t('game.memory.movesAria')}>
+              {t('game.memory.movesHud', { count: moves })}
             </span>
           }
         />
@@ -184,7 +197,7 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
                 className="gm-cell"
                 onClick={() => flip(i)}
                 disabled={hidden || phase !== 'playing' || card.matched}
-                aria-label={card.matched ? `Matched card ${i + 1}` : shown ? `Card ${i + 1}: ${card.icon}` : `Hidden card ${i + 1}`}
+                aria-label={card.matched ? t('game.memory.cardMatched', { number: i + 1 }) : shown ? t('game.memory.cardShown', { number: i + 1, icon: iconLabel(t, card.icon) }) : t('game.memory.cardHidden', { number: i + 1 })}
                 style={{
                   cursor: shown ? 'default' : 'pointer',
                   background: shown
@@ -198,7 +211,7 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
                   transform: shown ? 'rotateY(0deg)' : undefined,
                 }}
               >
-                {shown && <PixelIcon icon={card.icon} palette={card.palette} size={46} title={card.icon} />}
+                {shown && <PixelIcon icon={card.icon} palette={card.palette} size={46} title={iconLabel(t, card.icon)} />}
                 {!shown && !hidden && (
                   <span aria-hidden style={{ fontFamily: "'Silkscreen', monospace", fontWeight: 700, fontSize: 18, color: 'rgba(255,255,255,0.85)', textShadow: '0 2px 0 rgba(0,0,0,0.25)' }}>
                     ?
@@ -220,13 +233,13 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
             onStart={begin}
             howTo={
               <>
-                <span className="gm-key">Click / Tap</span>
-                <span className="gm-key">Tab + Enter</span>
+                <span className="gm-key">{t('game.key.click')}</span>
+                <span className="gm-key">{t('game.key.tab')}</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              8 pairs: +15 per pair when finished, +2 per second left, and +20 if you finish in 10 moves or fewer. Time out and only matched pairs score 10 each.
+              {t('game.memory.intro')}
             </p>
           </GameIntro>
         )}
@@ -241,8 +254,8 @@ export default function MemoryMatch({ meta, characterName, petName, palette, sco
             submitting={submitting}
             onRestart={begin}
             note={note}
-            detail={`${moves} moves`}
-            label={note.startsWith('All pairs') ? 'All pairs found!' : undefined}
+            detail={t('game.memory.detail', { count: moves })}
+            label={won ? t('game.memory.labelWin') : undefined}
           />
         )}
       </div>

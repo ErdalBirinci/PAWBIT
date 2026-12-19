@@ -94,7 +94,16 @@ export class RateLimiter {
   }
 }
 
+declare global {
+  namespace Express {
+    interface Request {
+      locale?: string;
+    }
+  }
+}
+
 export interface AuthedRequest extends Request {
+  locale?: string;
   userId?: string;
   sessionId?: string;
   userRole?: string;

@@ -1,5 +1,6 @@
 // Bearer-token API client for the PAWBIT server. The extension never holds AI or
 // payment keys — it only talks to the user's configured PAWBIT API server.
+import { LOCALES, makeT, normalizeLocale, translate, type Locale } from './i18n';
 import { DEFAULT_API_BASE, getPrefs, normalizeBase, rawGet, rawSet } from './storage';
 import type {
   ActionResponse,
@@ -27,6 +28,23 @@ export class ApiError extends Error {
   }
 }
 
+let apiLocale: Locale = 'en';
+
+/** Set by the background worker whenever the stored locale is loaded or changed. */
+export function setApiLocale(locale: Locale | string | null | undefined): void {
+  apiLocale = normalizeLocale(locale);
+}
+
+async function requestLocale(): Promise<Locale> {
+  try {
+    const prefs = await getPrefs();
+    apiLocale = normalizeLocale(prefs.locale);
+    return apiLocale;
+  } catch {
+    return apiLocale;
+  }
+}
+
 export function timezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -43,17 +61,23 @@ async function baseUrl(override?: string): Promise<string> {
 
 export async function publicRequest<T = any>(apiBase: string, method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const base = normalizeBase(apiBase) || DEFAULT_API_BASE;
+  const locale = await requestLocale();
+  const t = makeT(locale);
   let res: Response;
   try {
     res = await fetch(`${base}/api${path}`, {
       method,
-      headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': locale,
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
     });
   } catch (err: any) {
     if (err?.name === 'AbortError') throw err;
-    throw new ApiError(0, `Cannot reach the PAWBIT server at ${base}. Check that it is running and the server URL is correct.`, 'network');
+    throw new ApiError(0, t('bg.api.networkPublic', { base }), 'network');
   }
   const text = await res.text();
   let data: any = null;
@@ -65,7 +89,7 @@ export async function publicRequest<T = any>(apiBase: string, method: string, pa
     }
   }
   if (!res.ok) {
-    const message = (data && (data.error || data.message)) || `Request failed (${res.status})`;
+    const message = (data && (data.error || data.message)) || t('bg.api.requestFailed', { status: res.status });
     throw new ApiError(res.status, message, data?.code || 'error', data);
   }
   return data as T;
@@ -80,7 +104,9 @@ export async function apiRequest<T = any>(
     const data = await rawGet(['token']);
     token = data.token || undefined;
   }
-  if (!token) throw new ApiError(401, 'Not signed in.', 'no_token');
+  const locale = await requestLocale();
+  const t = makeT(locale);
+  if (!token) throw new ApiError(401, translate(locale, 'bg.errors.notSignedIn'), 'no_token');
   const base = await baseUrl(opts.apiBase);
   let res: Response;
   try {
@@ -88,6 +114,7 @@ export async function apiRequest<T = any>(
       method: opts.method || (opts.body !== undefined ? 'POST' : 'GET'),
       headers: {
         Accept: 'application/json',
+        'Accept-Language': locale,
         Authorization: `Bearer ${token}`,
         ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
@@ -96,7 +123,7 @@ export async function apiRequest<T = any>(
     });
   } catch (err: any) {
     if (err?.name === 'AbortError') throw err;
-    throw new ApiError(0, `Cannot reach the PAWBIT server at ${base}. Check your connection and server URL.`, 'network');
+    throw new ApiError(0, t('bg.api.networkAuth', { base }), 'network');
   }
   const text = await res.text();
   let data: any = null;
@@ -109,12 +136,13 @@ export async function apiRequest<T = any>(
   }
   if (res.status === 401) {
     // Session expired or revoked: drop the cached credentials and let the UI ask to sign in again.
-    await rawSet({ token: null, me: null, lastSyncError: 'Your session ended. Please sign in again.' });
-    const message = (data && (data.error || data.message)) || 'Your session ended. Please sign in again.';
+    const sessionMessage = translate(locale, 'bg.errors.sessionEnded');
+    await rawSet({ token: null, me: null, lastSyncError: sessionMessage });
+    const message = (data && (data.error || data.message)) || sessionMessage;
     throw new ApiError(401, message, data?.code || 'unauthorized', data);
   }
   if (!res.ok) {
-    const message = (data && (data.error || data.message)) || `Request failed (${res.status})`;
+    const message = (data && (data.error || data.message)) || t('bg.api.requestFailed', { status: res.status });
     throw new ApiError(res.status, message, data?.code || 'error', data);
   }
   return data as T;
@@ -162,9 +190,15 @@ export async function apiLogout(token: string, apiBase: string): Promise<void> {
   try {
     // Send the bearer token so the server revokes this exact session, not only the local cache.
     const base = normalizeBase(apiBase) || DEFAULT_API_BASE;
+    const locale = await requestLocale();
     await fetch(`${base}/api/auth/logout`, {
       method: 'POST',
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': locale,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
       body: '{}',
     });
   } catch {
@@ -190,8 +224,15 @@ export const apiChatThread = (petId: string) => apiRequest<ChatThread>(`/pets/${
 export const apiChatSend = (petId: string, message: string) => apiRequest<ChatResponse>(`/pets/${encodeURIComponent(petId)}/chat`, { method: 'POST', body: { message } });
 export const apiChatClear = (petId: string) => apiRequest(`/pets/${encodeURIComponent(petId)}/chat`, { method: 'DELETE' });
 
-export function errorText(err: unknown): string {
+/** True for the localized or legacy English "session ended" sync error. */
+export function isSessionMessage(message: string | null | undefined): boolean {
+  if (!message) return false;
+  if (message.startsWith('Your session')) return true;
+  return LOCALES.some((l) => translate(l.code, 'bg.errors.sessionEnded') === message);
+}
+
+export function errorText(err: unknown, locale: Locale = 'en'): string {
   if (err instanceof ApiError) return err.message;
   if (err instanceof Error) return err.message;
-  return 'Something went wrong. Please try again.';
+  return translate(locale, 'bg.errors.generic');
 }

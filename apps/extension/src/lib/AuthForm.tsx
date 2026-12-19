@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useT } from './I18nProvider';
 import { sendToBackground } from './messages';
 import { Spinner } from './ui';
 
 /** Sign in / create account form shared by the popup and the side panel. */
 export function AuthForm({ apiBase, compact, onDone }: { apiBase: string; compact?: boolean; onDone?: () => void }) {
+  const t = useT();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [server, setServer] = useState(apiBase);
   const [email, setEmail] = useState('');
@@ -24,32 +26,32 @@ export function AuthForm({ apiBase, compact, onDone }: { apiBase: string; compac
     if (busy) return;
     setError(null);
     if (!/^https?:\/\/[^\s/]+/i.test(server.trim())) {
-      setError('Enter a valid server URL starting with http:// or https://');
+      setError(t('common.url.invalid'));
       return;
     }
     if (!email.trim() || !password) {
-      setError('Enter your email and password.');
+      setError(t('common.auth.emailPasswordRequired'));
       return;
     }
     if (mode === 'register' && password.length < 10) {
-      setError('Passwords need at least 10 characters.');
+      setError(t('common.auth.passwordMin'));
       return;
     }
     if (mode === 'register') {
       if (!agree) {
-        setError('Please accept the Terms of Service, Privacy Policy and Cookie Policy to continue.');
+        setError(t('common.auth.acceptTerms'));
         return;
       }
       if (!ageBand) {
-        setError('Select your age group to create an account.');
+        setError(t('common.auth.selectAge'));
         return;
       }
       if (ageBand === 'underage') {
-        setError('PAWBIT accounts are for people aged 13 and older.');
+        setError(t('common.auth.age13Plus'));
         return;
       }
       if (ageBand === 'minor13' && !parentalConsent) {
-        setError('A parent or guardian must agree to the Terms and Privacy Policy for users aged 13 to 15.');
+        setError(t('common.auth.parentalConsentRequired'));
         return;
       }
     }
@@ -70,7 +72,7 @@ export function AuthForm({ apiBase, compact, onDone }: { apiBase: string; compac
           });
     setBusy(false);
     if (!res.ok) {
-      setError(res.error || 'Sign in failed. Please try again.');
+      setError(res.error || t('common.auth.signInFailed'));
       return;
     }
     setPassword('');
@@ -81,10 +83,10 @@ export function AuthForm({ apiBase, compact, onDone }: { apiBase: string; compac
     <form onSubmit={submit} className="col" style={{ gap: 10 }} noValidate>
       <div className="row" style={{ gap: 6 }}>
         <button type="button" className={`btn btn-sm ${mode === 'login' ? '' : 'btn-secondary'}`} aria-pressed={mode === 'login'} onClick={() => setMode('login')}>
-          Sign in
+          {t('common.auth.signIn')}
         </button>
         <button type="button" className={`btn btn-sm ${mode === 'register' ? '' : 'btn-secondary'}`} aria-pressed={mode === 'register'} onClick={() => setMode('register')}>
-          Create account
+          {t('common.auth.createAccount')}
         </button>
       </div>
 
@@ -96,7 +98,7 @@ export function AuthForm({ apiBase, compact, onDone }: { apiBase: string; compac
 
       <div>
         <label className="label" htmlFor="auth-server">
-          PAWBIT server URL
+          {t('common.auth.serverUrl')}
         </label>
         <input id="auth-server" className="input" type="url" value={server} onChange={(e) => setServer(e.target.value)} placeholder="http://localhost:8787" autoComplete="url" spellCheck={false} />
       </div>
@@ -104,22 +106,22 @@ export function AuthForm({ apiBase, compact, onDone }: { apiBase: string; compac
       {mode === 'register' && (
         <div>
           <label className="label" htmlFor="auth-name">
-            Display name (optional)
+            {t('common.auth.displayNameOptional')}
           </label>
-          <input id="auth-name" className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={30} placeholder="How should we call you?" autoComplete="nickname" />
+          <input id="auth-name" className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={30} placeholder={t('common.auth.displayNamePlaceholder')} autoComplete="nickname" />
         </div>
       )}
 
       <div>
         <label className="label" htmlFor="auth-email">
-          Email
+          {t('common.auth.email')}
         </label>
-        <input id="auth-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
+        <input id="auth-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.auth.emailPlaceholder')} autoComplete="email" required />
       </div>
 
       <div>
         <label className="label" htmlFor="auth-password">
-          Password
+          {t('common.auth.password')}
         </label>
         <input
           id="auth-password"
@@ -127,7 +129,7 @@ export function AuthForm({ apiBase, compact, onDone }: { apiBase: string; compac
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder={mode === 'register' ? 'At least 10 characters' : 'Your password'}
+          placeholder={mode === 'register' ? t('common.auth.passwordPlaceholderRegister') : t('common.auth.passwordPlaceholderLogin')}
           autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
           required
         />
@@ -137,30 +139,30 @@ export function AuthForm({ apiBase, compact, onDone }: { apiBase: string; compac
         <>
           <div>
             <label className="label" htmlFor="auth-age">
-              Age group
+              {t('common.auth.ageGroup')}
             </label>
             <select id="auth-age" className="input" value={ageBand} onChange={(e) => setAgeBand(e.target.value as typeof ageBand)} required>
-              <option value="">Select your age group…</option>
-              <option value="adult">18 or older</option>
-              <option value="minor16">16 or 17 years old</option>
-              <option value="minor13">13 to 15 years old</option>
-              <option value="underage">Under 13</option>
+              <option value="">{t('common.auth.ageGroupPlaceholder')}</option>
+              <option value="adult">{t('common.auth.ageAdult')}</option>
+              <option value="minor16">{t('common.auth.ageMinor16')}</option>
+              <option value="minor13">{t('common.auth.ageMinor13')}</option>
+              <option value="underage">{t('common.auth.ageUnderage')}</option>
             </select>
           </div>
-          {ageBand === 'underage' && <p className="tiny" role="alert">PAWBIT accounts are for people aged 13 and older.</p>}
+          {ageBand === 'underage' && <p className="tiny" role="alert">{t('common.auth.age13Plus')}</p>}
           {ageBand === 'minor13' && (
             <label className="row" style={{ gap: 6, alignItems: 'flex-start', fontSize: 11 }}>
               <input id="auth-parental" type="checkbox" checked={parentalConsent} onChange={(e) => setParentalConsent(e.target.checked)} required />
-              <span>I am the parent or legal guardian and I agree to the Terms of Service and Privacy Policy on behalf of this user (aged 13 to 15).</span>
+              <span>{t('common.auth.parentalConsentLabel')}</span>
             </label>
           )}
           <label className="row" style={{ gap: 6, alignItems: 'flex-start', fontSize: 11 }}>
             <input id="auth-agree" type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} required />
             <span>
-              I agree to the{' '}
-              <button type="button" className="btn-link" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/terms' })}>Terms of Service</button>,{' '}
-              <button type="button" className="btn-link" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/privacy' })}>Privacy Policy</button> and{' '}
-              <button type="button" className="btn-link" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/cookies' })}>Cookie Policy</button>. Optional analytics stay off unless I turn them on.
+              {t('common.auth.agreePrefix')}{' '}
+              <button type="button" className="btn-link" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/terms' })}>{t('common.auth.terms')}</button>,{' '}
+              <button type="button" className="btn-link" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/privacy' })}>{t('common.auth.privacy')}</button> {t('common.auth.and')}{' '}
+              <button type="button" className="btn-link" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/cookies' })}>{t('common.auth.cookies')}</button>{t('common.auth.agreeSuffix')}
             </span>
           </label>
         </>
@@ -168,20 +170,20 @@ export function AuthForm({ apiBase, compact, onDone }: { apiBase: string; compac
 
       <button type="submit" className="btn btn-block" disabled={busy}>
         {busy ? <Spinner /> : null}
-        {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+        {busy ? t('common.auth.pleaseWait') : mode === 'login' ? t('common.auth.signIn') : t('common.auth.createAccount')}
       </button>
 
       {!compact && (
         <p className="tiny muted center">
-          New here? Create an account above, or{' '}
+          {t('common.auth.newHerePrefix')}{' '}
           <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '0 2px', textDecoration: 'underline' }} onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/register' })}>
-            open the PAWBIT website
+            {t('common.auth.newHereLink')}
           </button>
-          . Your pets and progress sync across every device.
+          {t('common.auth.newHereSuffix')}
         </p>
       )}
       <p className="tiny faint center">
-        The extension talks only to the server URL above. No API keys are stored in the extension. Privacy questions or data requests:{' '}
+        {t('common.auth.privacyNote')}{' '}
         <a href="mailto:erdalbirinci@gmail.com" style={{ textDecoration: 'underline' }}>erdalbirinci@gmail.com</a>
       </p>
     </form>

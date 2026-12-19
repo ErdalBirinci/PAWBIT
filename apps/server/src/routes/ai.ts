@@ -24,6 +24,7 @@ import {
   userTimezone,
 } from '../domain';
 import { HttpError, RateLimiter, ah, requireAuth } from '../http';
+import { type Locale } from '../i18n';
 import { cleanText, parseBody, parseParam } from '../validate';
 import { callExternalAi } from '../aiProvider';
 import type { RouteCtx } from './auth';
@@ -86,7 +87,8 @@ export function aiRouter({ db, env }: RouteCtx): Router {
     void character;
 
     // Moderation happens before any provider call.
-    const mod = moderateInput(body.message);
+    const reqLocale = (req.locale as Locale) || 'en';
+    const mod = moderateInput(body.message, reqLocale);
     if (!mod.allowed) {
       if (mod.safeReply) {
         const assistantId = uid();
@@ -136,7 +138,7 @@ export function aiRouter({ db, env }: RouteCtx): Router {
       ent.memoryDepth,
       ctx.now,
     );
-    const recentActivities = activityForDay(db, petId, ctx.dateKey)
+    const recentActivities = activityForDay(db, petId, ctx.dateKey, reqLocale)
       .slice(-6)
       .reverse()
       .map((a) => `${a.text}.`);
@@ -176,6 +178,7 @@ export function aiRouter({ db, env }: RouteCtx): Router {
           message: body.message,
           memories: memoriesForPrompt,
           recentActivities,
+          locale: reqLocale,
         }),
       );
       provider = 'local-persona';

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { GameProps } from '../contract';
+import { useApp } from '../../lib/store';
 import { FloatingText, GameHud, GameIntro, GameOver, stageBg, useBest, useGameFinish, useInterval, type Palette5 } from '../shared';
 
 const DURATION = 35;
@@ -38,6 +39,7 @@ interface GameState {
 
 export default function BubblePop({ meta, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [view, setView] = useState({ score: 0, timeLeft: DURATION, bubbles: [] as Bubble[], floats: [] as Float[], popped: 0 });
   const [best, updateBest] = useBest(meta.id);
@@ -117,7 +119,7 @@ export default function BubblePop({ meta, characterName, petName, palette, score
       s.score = Math.max(0, s.score - 6);
       s.elapsed = Math.min(DURATION, s.elapsed + 2);
       s.timeLeft = Math.max(0, DURATION - s.elapsed);
-      s.floats.push({ id: s.nextId++, text: 'Ouch! -6', x: bubbleX, y: bubbleY, color: '#FF8FB8', born: s.elapsed });
+      s.floats.push({ id: s.nextId++, text: t('game.bubble.ouchFloat'), x: bubbleX, y: bubbleY, color: '#FF8FB8', born: s.elapsed });
     } else {
       const pts = b.kind === 'shiny' ? 10 : 6;
       s.score += pts;
@@ -136,10 +138,10 @@ export default function BubblePop({ meta, characterName, petName, palette, score
           score={Math.min(view.score, scoreCap)}
           scoreCap={scoreCap}
           accent={pal.accent}
-          extra={<span className="gm-hud-pill">{view.popped} popped</span>}
+          extra={<span className="gm-hud-pill">{t('game.bubble.popped', { count: view.popped })}</span>}
         />
       )}
-      <div className="gm-stage" style={{ ...stageBg(pal), background: `radial-gradient(120% 90% at 50% 110%, ${pal.accent}44, transparent 60%), linear-gradient(180deg, #141048 0%, #221b62 55%, #34408c 100%)` }} role="application" aria-label="Pop the rising bubbles and avoid the spiky ones">
+      <div className="gm-stage" style={{ ...stageBg(pal), background: `radial-gradient(120% 90% at 50% 110%, ${pal.accent}44, transparent 60%), linear-gradient(180deg, #141048 0%, #221b62 55%, #34408c 100%)` }} role="application" aria-label={t('game.bubble.stageAria')}>
         {/* Light shafts */}
         <div style={{ position: 'absolute', inset: 0, background: 'repeating-linear-gradient(105deg, rgba(255,255,255,0.045) 0 26px, transparent 26px 120px)', pointerEvents: 'none' }} />
         {/* Floating ambient dots */}
@@ -172,7 +174,7 @@ export default function BubblePop({ meta, characterName, petName, palette, score
                 e.preventDefault();
                 pop(b.id);
               }}
-              aria-label={spiky ? 'Spiky bubble – avoid' : shiny ? 'Shiny bubble' : 'Bubble'}
+              aria-label={spiky ? t('game.bubble.ariaSpiky') : shiny ? t('game.bubble.ariaShiny') : t('game.bubble.ariaBubble')}
               style={{
                 position: 'absolute',
                 left: `${b.x}%`,
@@ -219,19 +221,19 @@ export default function BubblePop({ meta, characterName, petName, palette, score
             onStart={begin}
             howTo={
               <>
-                <span className="gm-key">Click / Tap</span>
-                <span className="gm-key">Tab + Enter</span>
+                <span className="gm-key">{t('game.key.click')}</span>
+                <span className="gm-key">{t('game.key.tab')}</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              Pop bubbles for +6, shiny golden bubbles for +10. Spiky pink bubbles cost -6 points and 2 seconds. Bubbles rise faster over 35 seconds.
+              {t('game.bubble.intro')}
             </p>
           </GameIntro>
         )}
 
         {phase === 'over' && (
-          <GameOver meta={meta} score={view.score} scoreCap={scoreCap} palette={pal} best={best} submitting={submitting} onRestart={begin} detail={`${view.popped} bubbles popped.`} />
+          <GameOver meta={meta} score={view.score} scoreCap={scoreCap} palette={pal} best={best} submitting={submitting} onRestart={begin} detail={t('game.bubble.detail', { count: view.popped })} />
         )}
       </div>
     </div>

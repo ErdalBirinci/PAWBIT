@@ -1,7 +1,9 @@
 import type { GameMeta } from './types';
+import { localizedArray, localizedRecord } from './locale';
+import { localizeGame } from './localizeCatalog';
 
 /** The ten playable mini-games in the PAWBIT arcade. */
-export const GAMES: GameMeta[] = [
+const RAW_GAMES: GameMeta[] = [
   {
     id: 'catch-ball',
     name: 'Catch the Ball',
@@ -184,10 +186,16 @@ export const GAMES: GameMeta[] = [
   },
 ];
 
-export const GAME_MAP: Record<string, GameMeta> = Object.fromEntries(GAMES.map((g) => [g.id, g]));
+export const GAMES: GameMeta[] = localizedArray(RAW_GAMES, (game, locale) => localizeGame(game, locale));
+
+/** Raw English source map used for id lookups (never localized). */
+export const GAME_RAW_MAP: Record<string, GameMeta> = Object.fromEntries(RAW_GAMES.map((g) => [g.id, g]));
+
+export const GAME_MAP: Record<string, GameMeta> = localizedRecord(GAME_RAW_MAP, (game, locale) => localizeGame(game, locale));
 
 export function getGame(id: string): GameMeta | undefined {
-  return GAME_MAP[id];
+  const game = GAME_RAW_MAP[id];
+  return game ? localizeGame(game) : undefined;
 }
 
 /** How much a pet likes a specific game (used for happiness and coins). */

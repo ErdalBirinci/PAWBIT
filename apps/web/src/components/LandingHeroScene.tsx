@@ -3,6 +3,7 @@ import { getCharacter, type PetAnimation, type Stage, type UIGlyphName } from '@
 import { HabitatRoom } from './HabitatRoom';
 import { PixelGlyph } from './PixelGlyph';
 import { StatBar } from './ui';
+import { useApp } from '../lib/store';
 
 type FriendId = 'fixo' | 'mochi' | 'lumi';
 type CareKind = 'water' | 'feed' | 'play';
@@ -15,11 +16,11 @@ const FRIENDS: { id: FriendId; stage: Stage; bond: number }[] = [
 
 const CARE: Record<
   CareKind,
-  { label: string; glyph: UIGlyphName; anim: PetAnimation; bubble: string; gain: number; accent: string; stat: string }
+  { labelKey: string; glyph: UIGlyphName; anim: PetAnimation; bubbleKey: string; gain: number; accent: string; statKey: string }
 > = {
-  water: { label: 'Water', glyph: 'water', anim: 'happy', bubble: 'Ahh, refreshing! Thank you!', gain: 8, accent: 'var(--sky)', stat: 'Thirst' },
-  feed: { label: 'Feed', glyph: 'food', anim: 'eat', bubble: 'Mmm, my favourite snack!', gain: 10, accent: 'var(--gold)', stat: 'Hunger' },
-  play: { label: 'Play', glyph: 'play', anim: 'play', bubble: 'Again, again! This is fun!', gain: 11, accent: 'var(--pink)', stat: 'Joy' },
+  water: { labelKey: 'lp.hero.water', glyph: 'water', anim: 'happy', bubbleKey: 'lp.hero.waterBubble', gain: 8, accent: 'var(--sky)', statKey: 'lp.hero.thirst' },
+  feed: { labelKey: 'lp.hero.feed', glyph: 'food', anim: 'eat', bubbleKey: 'lp.hero.feedBubble', gain: 10, accent: 'var(--gold)', statKey: 'lp.hero.hunger' },
+  play: { labelKey: 'lp.hero.play', glyph: 'play', anim: 'play', bubbleKey: 'lp.hero.playBubble', gain: 11, accent: 'var(--pink)', statKey: 'lp.hero.joy' },
 };
 
 const HABITAT = {
@@ -45,6 +46,7 @@ const PARTICLES = [
 ];
 
 export function LandingHeroScene() {
+  const { t } = useApp();
   const [friendId, setFriendId] = useState<FriendId>('fixo');
   const [bond, setBond] = useState(62);
   const [anim, setAnim] = useState<PetAnimation>('idle');
@@ -81,7 +83,7 @@ export function LandingHeroScene() {
     if (animTimer.current) window.clearTimeout(animTimer.current);
     if (bubbleTimer.current) window.clearTimeout(bubbleTimer.current);
     setAnim(action.anim);
-    setBubble(action.bubble);
+    setBubble(t(action.bubbleKey));
     setBond((prev) => Math.min(100, prev + action.gain));
     burstId.current += 1;
     setBurst({ id: burstId.current, kind, gain: action.gain });
@@ -95,7 +97,7 @@ export function LandingHeroScene() {
   return (
     <div className="relative w-full max-w-[560px] mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Choose a demo companion">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('lp.hero.chooseCompanion')}>
           {FRIENDS.map((f) => {
             const active = f.id === friendId;
             return (
@@ -117,8 +119,8 @@ export function LandingHeroScene() {
           aria-pressed={night}
           onClick={() => setNight((v) => !v)}
           className="pw-icon-btn !w-9 !h-9"
-          aria-label={night ? 'Switch the room to daytime' : 'Switch the room to night time'}
-          title={night ? 'Daytime' : 'Night time'}
+          aria-label={night ? t('lp.hero.toDayAria') : t('lp.hero.toNightAria')}
+          title={night ? t('lp.hero.daytime') : t('lp.hero.nightTime')}
         >
           <PixelGlyph name={night ? 'sun' : 'moon'} size={17} />
         </button>
@@ -137,7 +139,7 @@ export function LandingHeroScene() {
                 <PixelGlyph name="heart" size={13} accent="#fff" /> {character.title}
               </div>
               <div className="pw-chip pw-scene-chip">
-                <PixelGlyph name="sparkles" size={13} accent="var(--gold)" /> {night ? 'Cozy night' : 'Sunny room'}
+                <PixelGlyph name="sparkles" size={13} accent="var(--gold)" /> {night ? t('lp.hero.cozyNight') : t('lp.hero.sunnyRoom')}
               </div>
             </div>
 
@@ -187,13 +189,13 @@ export function LandingHeroScene() {
                     )}
                   </div>
                 ))}
-                <div className="pw-fx-chip">+{burst.gain} {careAction.stat}</div>
+                <div className="pw-fx-chip">+{burst.gain} {t(careAction.statKey)}</div>
               </div>
             )}
 
             <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
               <span className="pw-chip pw-scene-chip">
-                <PixelGlyph name="star" size={13} accent="var(--gold)" /> {character.name} · Lv {7 + reactionCount}
+                <PixelGlyph name="star" size={13} accent="var(--gold)" /> {t('lp.hero.petLevel', { name: character.name, level: 7 + reactionCount })}
               </span>
             </div>
           </>
@@ -210,21 +212,25 @@ export function LandingHeroScene() {
                 type="button"
                 onClick={() => care(kind)}
                 className="pw-btn pw-btn-secondary !flex-col !gap-1 !rounded-[10px] !px-2 !py-2.5 text-xs sm:text-sm"
-                aria-label={`${action.label} ${character.name}`}
+                aria-label={`${t(action.labelKey)} ${character.name}`}
               >
                 <PixelGlyph name={action.glyph} size={22} accent={action.accent} />
-                {action.label}
+                {t(action.labelKey)}
               </button>
             );
           })}
         </div>
         <div className="mt-3">
-          <StatBar label={`Care bond with ${character.name}`} value={bond} color="var(--pink)" compact />
+          <StatBar label={t('lp.hero.bond', { name: character.name })} value={bond} color="var(--pink)" compact />
         </div>
         <p className="text-[11px] pw-muted mt-2 text-center" aria-live="polite">
           {reactionCount === 0
-            ? `Try a care action — ${character.name} reacts right here. This demo stays in your browser.`
-            : `${character.name} feels ${bond >= 90 ? 'over the moon' : 'happy to see you'}! ${reactionCount} little care moment${reactionCount === 1 ? '' : 's'} so far.`}
+            ? t('lp.hero.tryCare', { name: character.name })
+            : t(reactionCount === 1 ? 'lp.hero.reactedOne' : 'lp.hero.reactedMany', {
+                name: character.name,
+                mood: t(bond >= 90 ? 'lp.hero.moodHigh' : 'lp.hero.moodHappy'),
+                count: reactionCount,
+              })}
         </p>
       </div>
     </div>

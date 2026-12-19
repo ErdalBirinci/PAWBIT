@@ -1,6 +1,20 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ACHIEVEMENTS, CHARACTERS, DAILY_QUESTS, FOODS, GAMES, ITEMS, SEASONAL_EVENTS, getCharacter } from '@pawbit/engine';
+import {
+  ACHIEVEMENTS,
+  CHARACTERS,
+  DAILY_QUESTS,
+  FOODS,
+  GAMES,
+  ITEMS,
+  SEASONAL_EVENTS,
+  localizeCharacter,
+  localizeEventData,
+  localizeFood,
+  localizeGame,
+  localizeItemData,
+  localizeQuest,
+} from '@pawbit/engine';
 import type { DB } from '../db';
 import {
   allAchievementDefs,
@@ -10,6 +24,7 @@ import {
   tierFor,
 } from '../domain';
 import { HttpError, ah, requireAdmin } from '../http';
+import { requestLocale, tText, type Locale } from '../i18n';
 import { cleanText, parseBody, parseParam } from '../validate';
 import type { RouteCtx } from './auth';
 
@@ -136,20 +151,22 @@ export function adminRouter({ db, env }: RouteCtx): Router {
     res.json({ ok: true, tier: tierFor(db, targetId) });
   }));
 
-  r.get('/catalogue', ah((_req, res) => {
+  r.get('/catalogue', ah((req, res) => {
+    const locale = (req.locale as Locale) || 'en';
     res.json({
-      characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name, species: c.species, rarity: c.rarity, difficulty: c.difficulty, ability: c.ability, modifiers: c.modifiers, sleep: c.sleep, preferredFoods: c.preferredFoods, dislikedFoods: c.dislikedFoods })),
-      foods: FOODS,
-      items: ITEMS,
-      games: GAMES,
-      quests: DAILY_QUESTS,
-      achievements: allAchievementDefs(),
-      events: SEASONAL_EVENTS,
+      characters: CHARACTERS.map((raw) => { const c = localizeCharacter(raw, locale); return { id: c.id, name: c.name, species: c.species, rarity: c.rarity, difficulty: c.difficulty, ability: c.ability, modifiers: c.modifiers, sleep: c.sleep, preferredFoods: c.preferredFoods, dislikedFoods: c.dislikedFoods }; }),
+      foods: FOODS.map((f) => localizeFood(f, locale)),
+      items: ITEMS.map((i) => localizeItemData(i, locale)),
+      games: GAMES.map((g) => localizeGame(g, locale)),
+      quests: DAILY_QUESTS.map((q) => localizeQuest(q, locale)),
+      achievements: allAchievementDefs(locale),
+      events: SEASONAL_EVENTS.map((e) => localizeEventData(e, locale)),
       counts: { characters: CHARACTERS.length, foods: FOODS.length, items: ITEMS.length, games: GAMES.length, quests: DAILY_QUESTS.length, achievements: ACHIEVEMENTS.length + CHARACTERS.length, events: SEASONAL_EVENTS.length },
     });
   }));
 
-  r.get('/settings', ah((_req, res) => {
+  r.get('/settings', ah((req, res) => {
+    const locale: Locale = ((req as unknown as { locale?: Locale }).locale) || requestLocale(req, db);
     const values: Record<string, unknown> = {};
     for (const [key, def] of Object.entries(SETTING_DEFS)) {
       const fallback =
@@ -159,13 +176,14 @@ export function adminRouter({ db, env }: RouteCtx): Router {
         : key === 'ai_base_url' ? getAdminSetting(db, 'ai_base_url', env.aiBaseUrl)
         : key === 'ai_limit_free' ? getAdminSetting(db, 'ai_limit_free', 20)
         : getAdminSetting(db, 'ai_limit_premium', 200);
-      values[key] = { ...def, value: fallback };
+      values[key] = { ...def, label: tText(locale, def.label), value: fallback };
     }
     res.json({ settings: values, note: 'AI provider API keys and Stripe secrets are read only from server environment variables.' });
   }));
 
   r.patch('/settings', ah((req, res) => {
     const adminId = req.userId!;
+    const locale = ((req.locale as Locale) || requestLocale(req, db));
     const raw = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
     const changed: Record<string, unknown> = {};
     for (const [key, def] of Object.entries(SETTING_DEFS)) {
@@ -173,7 +191,7 @@ export function adminRouter({ db, env }: RouteCtx): Router {
       const value = raw[key];
       if (def.type === 'number') {
         const n = Number(value);
-        if (!Number.isFinite(n) || n < (def.min ?? -Infinity) || n > (def.max ?? Infinity)) throw new HttpError(400, `${def.label} must be between ${def.min} and ${def.max}.`, 'validation');
+        if (!Number.isFinite(n) || n < (def.min ?? -Infinity) || n > (def.max ?? Infinity)) throw new HttpError(400, `${tText(locale, def.label)} must be between ${def.min} and ${def.max}.`, 'validation');
         setAdminSetting(db, key, n);
         changed[key] = n;
       } else if (def.type === 'boolean') {
@@ -260,8 +278,9 @@ export function adminRouter({ db, env }: RouteCtx): Router {
 
   r.get('/characters/:id', ah((req, res) => {
     const id = parseParam(req.params.id, 'character id');
+    const locale = (req.locale as Locale) || 'en';
     try {
-      res.json({ character: getCharacter(id) });
+      res.json({ character: localizeCharacter(id, locale) });
     } catch {
       throw new HttpError(404, 'Character not found.', 'not_found');
     }

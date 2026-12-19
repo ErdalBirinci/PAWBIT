@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { PixelIcon } from '../../components/PixelIcon';
+import { useApp } from '../../lib/store';
 import type { GameProps } from '../contract';
-import { FloatingText, GameHud, GameIntro, GameOver, stageBg, useBest, useGameFinish, useHeldKeys, useInterval, useKeys, type Palette5 } from '../shared';
+import { FloatingText, GameHud, GameIntro, GameOver, iconLabel, stageBg, useBest, useGameFinish, useHeldKeys, useInterval, useKeys, type Palette5 } from '../shared';
 
 const DURATION = 40;
 const CATCH_HALF = 11.5;
@@ -48,6 +49,7 @@ interface GameState {
 
 export default function FruitCatcher({ meta, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [view, setView] = useState({ score: 0, timeLeft: DURATION, items: [] as Faller[], floats: [] as Float[], catcherX: 50, caught: 0 });
   const [best, updateBest] = useBest(meta.id);
@@ -109,7 +111,7 @@ export default function FruitCatcher({ meta, characterName, petName, palette, sc
             s.score = Math.max(0, s.score - 8);
             s.elapsed = Math.min(DURATION, s.elapsed + 2);
             s.timeLeft = Math.max(0, DURATION - s.elapsed);
-            s.floats.push({ id: s.nextId++, text: 'Bomb! -8', x: moved.x, y: 68, color: '#FF8FB8', born: s.elapsed });
+            s.floats.push({ id: s.nextId++, text: t('game.fruit.bombFloat'), x: moved.x, y: 68, color: '#FF8FB8', born: s.elapsed });
             push(s.score);
           } else {
             s.caught += 1;
@@ -156,13 +158,13 @@ export default function FruitCatcher({ meta, characterName, petName, palette, sc
           scoreCap={scoreCap}
           accent={pal.accent}
           extra={
-            <span className="gm-hud-pill" aria-label="Fruits caught">
-              {view.caught} fruits caught
+            <span className="gm-hud-pill" aria-label={t('game.fruit.caughtAria')}>
+              {t('game.fruit.caughtCount', { count: view.caught })}
             </span>
           }
         />
       )}
-      <div ref={stageRef} className="gm-stage" style={stageBg(pal)} onPointerMove={onPointer} onPointerDown={onPointer} role="application" aria-label="Catch the falling fruit and avoid the bombs">
+      <div ref={stageRef} className="gm-stage" style={stageBg(pal)} onPointerMove={onPointer} onPointerDown={onPointer} role="application" aria-label={t('game.fruit.stageAria')}>
         {/* Orchard hills */}
         <div style={{ position: 'absolute', left: '-10%', right: '30%', bottom: '10%', height: '34%', borderRadius: '50% 50% 0 0', background: 'rgba(111,231,200,0.13)', pointerEvents: 'none' }} />
         <div style={{ position: 'absolute', left: '42%', right: '-12%', bottom: '8%', height: '40%', borderRadius: '50% 50% 0 0', background: 'rgba(139,108,255,0.18)', pointerEvents: 'none' }} />
@@ -173,13 +175,13 @@ export default function FruitCatcher({ meta, characterName, petName, palette, sc
           return (
             <div key={it.id} style={{ position: 'absolute', left: `${it.x}%`, top: `${it.y}%`, transform: `translate(-50%, -50%) rotate(${Math.sin(it.wobble) * (it.kind === 'bomb' ? 20 : 9)}deg)`, zIndex: 3 }}>
               {it.kind === 'bomb' ? (
-                <div style={{ position: 'relative', width: size, height: size }} aria-label="Bomb">
+                <div style={{ position: 'relative', width: size, height: size }} aria-label={t('game.icon.bomb')}>
                   <div style={{ position: 'absolute', inset: 3, borderRadius: 999, background: 'radial-gradient(circle at 34% 30%, #6c6f8f, #2a2440 55%, #120e26 100%)', boxShadow: '0 0 0 3px rgba(255,107,122,0.35), 0 6px 12px -4px rgba(0,0,0,0.5)' }} />
                   <div style={{ position: 'absolute', left: '58%', top: -6, width: 10, height: 10, borderRadius: 999, background: 'radial-gradient(circle, #FFE066, #FF7A6B)', boxShadow: '0 0 10px #FFB84D' }} />
                   <div style={{ position: 'absolute', left: '30%', top: '32%', width: 6, height: 6, borderRadius: 999, background: 'rgba(255,255,255,0.55)' }} />
                 </div>
               ) : (
-                <PixelIcon icon={it.fruit.icon} palette={it.fruit.palette} size={size} title={it.fruit.icon} />
+                <PixelIcon icon={it.fruit.icon} palette={it.fruit.palette} size={size} title={iconLabel(t, it.fruit.icon)} />
               )}
             </div>
           );
@@ -208,14 +210,14 @@ export default function FruitCatcher({ meta, characterName, petName, palette, sc
             onStart={begin}
             howTo={
               <>
-                <span className="gm-key">Mouse / Touch</span>
+                <span className="gm-key">{t('game.key.mouse')}</span>
                 <span className="gm-key">← →</span>
                 <span className="gm-key">A / D</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              Fruit: +8, golden mango +12. Bombs cost -8 points and 2 seconds of time. 40 seconds of falling fruit that speeds up.
+              {t('game.fruit.intro')}
             </p>
           </GameIntro>
         )}
@@ -229,8 +231,8 @@ export default function FruitCatcher({ meta, characterName, petName, palette, sc
             best={best}
             submitting={submitting}
             onRestart={begin}
-            detail={`${view.caught} fruits in the basket.`}
-            note={g.current.hits > 0 ? `You bumped into ${g.current.hits} bomb${g.current.hits === 1 ? '' : 's'}.` : 'Not a single bomb touched — perfect picking!'}
+            detail={t('game.fruit.detail', { count: view.caught })}
+            note={g.current.hits > 0 ? t(g.current.hits === 1 ? 'game.fruit.noteHits.one' : 'game.fruit.noteHits.other', { count: g.current.hits }) : t('game.fruit.notePerfect')}
           />
         )}
       </div>

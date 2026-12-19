@@ -1,3 +1,6 @@
+import { localizedArray } from './locale';
+import { localizeAchievement, localizeQuest } from './localizeCatalog';
+
 export interface DailyQuestDef {
   id: string;
   name: string;
@@ -9,7 +12,7 @@ export interface DailyQuestDef {
   tracks: string[];
 }
 
-export const DAILY_QUESTS: DailyQuestDef[] = [
+export const DAILY_QUESTS_RAW: DailyQuestDef[] = [
   { id: 'feed', name: 'Yummy Time', description: 'Feed your pet 2 times.', target: 2, coins: 20, xp: 15, tracks: ['feed'] },
   { id: 'water', name: 'Stay Refreshed', description: 'Give your pet water 2 times.', target: 2, coins: 12, xp: 10, tracks: ['water'] },
   { id: 'game', name: 'Arcade Break', description: 'Play 1 mini-game together.', target: 1, coins: 25, xp: 20, tracks: ['game'] },
@@ -46,7 +49,9 @@ export interface AchievementDef {
   condition: AchievementCondition;
 }
 
-export const ACHIEVEMENTS: AchievementDef[] = [
+export const DAILY_QUESTS: DailyQuestDef[] = localizedArray(DAILY_QUESTS_RAW, (quest, locale) => localizeQuest(quest, locale));
+
+export const ACHIEVEMENTS_RAW: AchievementDef[] = [
   { id: 'first-adoption', name: 'First Adoption', description: 'Welcome your first companion home.', icon: 'heart', coins: 30, gems: 0, xp: 20, scope: 'account', condition: { type: 'adopt' } },
   { id: 'first-feeding', name: 'First Feeding', description: 'Feed your pet for the first time.', icon: 'bowl', coins: 15, gems: 0, xp: 10, scope: 'pet', condition: { type: 'care_count', action: 'feed', count: 1 } },
   { id: 'first-game', name: 'First Game', description: 'Finish your first mini-game.', icon: 'game', coins: 20, gems: 0, xp: 15, scope: 'pet', condition: { type: 'game_count', count: 1 } },
@@ -58,6 +63,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'mini-game-champion', name: 'Mini-Game Champion', description: 'Score 200 or more in 3 different games.', icon: 'trophy', coins: 80, gems: 2, xp: 50, scope: 'pet', condition: { type: 'high_score', value: 200, games: 3 } },
   { id: 'legendary-companion', name: 'Legendary Companion', description: 'Raise a companion to the Legendary stage.', icon: 'crown', coins: 150, gems: 5, xp: 100, scope: 'pet', condition: { type: 'stage', stage: 'legendary' } },
 ];
+
+export const ACHIEVEMENTS: AchievementDef[] = localizedArray(ACHIEVEMENTS_RAW, (achievement, locale) =>
+  localizeAchievement(achievement, locale),
+);
 
 /** Character-specific achievements are generated from the twelve character definitions. */
 export const ADMIN_ROLES = ['user', 'moderator', 'admin'] as const;

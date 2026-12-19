@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { GameProps } from '../contract';
+import { useApp } from '../../lib/store';
 import { FloatingText, GameHud, GameIntro, GameOver, stageBg, useBest, useGameFinish, useInterval, type Palette5 } from '../shared';
 
 const DURATION = 30;
@@ -36,6 +37,7 @@ const emptyHoles = (): Hole[] => Array.from({ length: HOLES }, () => ({ kind: 'n
 
 export default function WhackAMole({ meta, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [view, setView] = useState({ score: 0, timeLeft: DURATION, holes: emptyHoles(), hits: 0, comboTimer: 0, floats: [] as Float[] });
   const [best, updateBest] = useBest(meta.id);
@@ -132,8 +134,8 @@ export default function WhackAMole({ meta, characterName, petName, palette, scor
           scoreCap={scoreCap}
           accent={pal.accent}
           extra={
-            <span className="gm-hud-pill" aria-label="Hits">
-              {view.hits} hits{view.comboTimer > 0 ? ' • hot streak!' : ''}
+            <span className="gm-hud-pill" aria-label={t('game.mole.hitsAria')}>
+              {t('game.mole.hits', { count: view.hits })}{view.comboTimer > 0 ? t('game.mole.hotStreak') : ''}
             </span>
           }
         />
@@ -151,7 +153,7 @@ export default function WhackAMole({ meta, characterName, petName, palette, scor
                 className="gm-cell"
                 onClick={() => whack(i)}
                 disabled={phase !== 'playing'}
-                aria-label={active ? `Whack the ${hole.kind === 'gold' ? 'golden' : ''} mole` : 'Empty burrow'}
+                aria-label={active ? (hole.kind === 'gold' ? t('game.mole.whackGolden') : t('game.mole.whack')) : t('game.mole.empty')}
                 style={{
                   background: 'radial-gradient(ellipse at 50% 78%, rgba(12,8,34,0.85) 0 34%, rgba(12,8,34,0.35) 52%, transparent 70%), linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02))',
                   borderColor: active ? (hole.kind === 'gold' ? '#FFD166' : 'rgba(255,255,255,0.34)') : 'rgba(255,255,255,0.12)',
@@ -213,13 +215,13 @@ export default function WhackAMole({ meta, characterName, petName, palette, scor
             onStart={begin}
             howTo={
               <>
-                <span className="gm-key">Click / Tap</span>
-                <span className="gm-key">Tab + Enter</span>
+                <span className="gm-key">{t('game.key.click')}</span>
+                <span className="gm-key">{t('game.key.tab')}</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              Moles: +8. Golden moles: +16. Every 6th hit gives +4 bonus. Tapping an empty burrow costs -2. Moles get faster for 30 seconds.
+              {t('game.mole.intro')}
             </p>
           </GameIntro>
         )}
@@ -233,8 +235,8 @@ export default function WhackAMole({ meta, characterName, petName, palette, scor
             best={best}
             submitting={submitting}
             onRestart={begin}
-            detail={`${view.hits} moles bopped.`}
-            note="Moles that escape back into their burrow cost nothing — keep your eyes on the golden ones!"
+            detail={t('game.mole.detail', { count: view.hits })}
+            note={t('game.mole.note')}
           />
         )}
       </div>

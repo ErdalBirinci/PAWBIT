@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameProps } from '../contract';
+import { useApp } from '../../lib/store';
 import { GameHud, GameIntro, GameOver, clampScore, stageBg, useBest, useGameFinish, useInterval, useKeys, type Palette5 } from '../shared';
 
 const DURATION = 90;
@@ -40,6 +41,7 @@ function tileColor(n: number, hueBase: number): string {
 
 export default function PuzzleQuest({ meta, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
   const hueBase = useRef(Math.floor(Math.random() * 360));
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [board, setBoard] = useState<number[]>(() => shuffledBoard());
@@ -47,6 +49,7 @@ export default function PuzzleQuest({ meta, characterName, petName, palette, sco
   const [elapsed, setElapsed] = useState(0);
   const [score, setScore] = useState(0);
   const [note, setNote] = useState('');
+  const [won, setWon] = useState(false);
   const [best, updateBest] = useBest(meta.id);
   const { push, finish, reset } = useGameFinish(onFinish, onScore, scoreCap);
 
@@ -74,6 +77,7 @@ export default function PuzzleQuest({ meta, characterName, petName, palette, sco
       updateBest(final);
       setScore(final);
       setNote(message);
+      setWon(won);
       setPhase('over');
     },
     [finish, updateBest],
@@ -96,6 +100,7 @@ export default function PuzzleQuest({ meta, characterName, petName, palette, sco
     setElapsed(0);
     setScore(400);
     setNote('');
+    setWon(false);
     setPhase('playing');
   }, [push, reset]);
 
@@ -108,7 +113,7 @@ export default function PuzzleQuest({ meta, characterName, petName, palette, sco
       setScore(p);
       push(p);
       if (elapsedRef.current >= DURATION) {
-        endRun(false, 'The clock ran out before the puzzle was solved.');
+        endRun(false, t('game.puzzle.timeout'));
       }
     },
     phase === 'playing' ? 100 : null,
@@ -131,7 +136,7 @@ export default function PuzzleQuest({ meta, characterName, petName, palette, sco
       setScore(p);
       push(p);
       if (next.every((v, i) => v === SOLVED[i])) {
-        endRun(true, 'Puzzle solved! Fewer moves and faster times score higher.');
+        endRun(true, t('game.puzzle.win'));
       }
     },
     [endRun, phase, push],
@@ -176,8 +181,8 @@ export default function PuzzleQuest({ meta, characterName, petName, palette, sco
           scoreCap={scoreCap}
           accent={pal.accent}
           extra={
-            <span className="gm-hud-pill" aria-label="Moves used">
-              {moves} moves
+            <span className="gm-hud-pill" aria-label={t('game.puzzle.movesAria')}>
+              {t('game.puzzle.movesHud', { count: moves })}
             </span>
           }
         />
@@ -195,7 +200,7 @@ export default function PuzzleQuest({ meta, characterName, petName, palette, sco
                 className="gm-cell"
                 onClick={() => slide(i)}
                 disabled={phase !== 'playing'}
-                aria-label={`Tile ${value}`}
+                aria-label={t('game.puzzle.tileAria', { value })}
                 style={{
                   borderRadius: 16,
                   background: tileColor(value, hueBase.current),
@@ -216,7 +221,7 @@ export default function PuzzleQuest({ meta, characterName, petName, palette, sco
         </div>
         {phase === 'playing' && (
           <p style={{ position: 'relative', zIndex: 1, margin: '10px 0 0', fontSize: 11.5, color: 'rgba(255,255,255,0.7)', fontWeight: 700 }}>
-            Slide the tiles into order 1–8 · score melts with time and moves
+            {t('game.puzzle.hint')}
           </p>
         )}
 
@@ -230,19 +235,19 @@ export default function PuzzleQuest({ meta, characterName, petName, palette, sco
             onStart={begin}
             howTo={
               <>
-                <span className="gm-key">Click / Tap a tile</span>
+                <span className="gm-key">{t('game.key.clickTile')}</span>
                 <span className="gm-key">↑ ↓ ← →</span>
                 <span className="gm-key">W A S D</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              Order the 8 numbered tiles from 1 to 8. Start at 400 points; every second costs 2 and every move costs 1.5 (minimum 40). You have 90 seconds.
+              {t('game.puzzle.intro')}
             </p>
           </GameIntro>
         )}
 
-        {phase === 'over' && <GameOver meta={meta} score={clampScore(score, scoreCap)} scoreCap={scoreCap} palette={pal} best={best} submitting={submitting} onRestart={begin} detail={`${moves} moves in ${Math.round(elapsed)}s.`} note={note} label={note.startsWith('Puzzle solved') ? 'Puzzle solved!' : undefined} />}
+        {phase === 'over' && <GameOver meta={meta} score={clampScore(score, scoreCap)} scoreCap={scoreCap} palette={pal} best={best} submitting={submitting} onRestart={begin} detail={t('game.puzzle.detail', { count: moves, seconds: Math.round(elapsed) })} note={note} label={won ? t('game.puzzle.labelWin') : undefined} />}
       </div>
     </div>
   );

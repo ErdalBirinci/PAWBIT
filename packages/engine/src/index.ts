@@ -12,3 +12,8 @@ export * from './diary';
 export * from './art';
 export * from './seasons';
 export * from './legal';
+export * from './locale';
+export * from './localizeCharacters';
+export * from './localizeCatalog';
+export * from './localizeDynamic';
+export * from './locales/simulation';

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Check, ExternalLink, Send, Settings, Trash2 } from 'lucide-react';
-import { levelProgress, type PetAnimation, type PetState, type UIGlyphName } from '@pawbit/engine';
+import { levelProgress, setEngineLocale, type PetAnimation, type PetState, type UIGlyphName } from '@pawbit/engine';
 import { AuthForm } from '../lib/AuthForm';
+import { I18nProvider, useT } from '../lib/I18nProvider';
+import { LOCALES, makeT, normalizeLocale, type Locale, type TFunction } from '../lib/i18n';
 import {
   ApiError,
   apiChatClear,
@@ -12,6 +14,7 @@ import {
   apiMarkAllNotificationsRead,
   apiMarkNotificationRead,
   errorText,
+  isSessionMessage,
 } from '../lib/api';
 import { careAnimation, characterName, estimatePet, petAnimation, stageLabel, warningSentence, warningsFor } from '../lib/estimate';
 import { sendToBackground } from '../lib/messages';
@@ -28,17 +31,20 @@ import './sidepanel.css';
 type TabId = 'home' | 'chat' | 'bag' | 'quests' | 'alerts' | 'settings';
 type Flash = { id: number; action: string; anim: PetAnimation; gains: { id: number; text: string }[]; until: number };
 
-const TABS: { id: TabId; label: string; icon: UIGlyphName }[] = [
-  { id: 'home', label: 'Home', icon: 'paw' },
-  { id: 'chat', label: 'Chat', icon: 'chat' },
-  { id: 'bag', label: 'Bag', icon: 'bag' },
-  { id: 'quests', label: 'Quests', icon: 'list' },
-  { id: 'alerts', label: 'Alerts', icon: 'bell' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
+const TABS: { id: TabId; labelKey: string; icon: UIGlyphName }[] = [
+  { id: 'home', labelKey: 'panel.tab.home', icon: 'paw' },
+  { id: 'chat', labelKey: 'panel.tab.chat', icon: 'chat' },
+  { id: 'bag', labelKey: 'panel.tab.bag', icon: 'bag' },
+  { id: 'quests', labelKey: 'panel.tab.quests', icon: 'list' },
+  { id: 'alerts', labelKey: 'panel.tab.alerts', icon: 'bell' },
+  { id: 'settings', labelKey: 'panel.tab.settings', icon: 'settings' },
 ];
 
 function Panel() {
   const snap = useExtensionState();
+  const locale: Locale = snap?.prefs.locale || 'en';
+  setEngineLocale(locale);
+  const t = useMemo(() => makeT(locale), [locale]);
   const { toasts, push, dismiss } = useToasts();
   const [tab, setTab] = useState<TabId>('home');
   const [busy, setBusy] = useState(false);
@@ -50,6 +56,11 @@ function Panel() {
   const est = useMemo(() => (detail ? estimatePet(detail.pet, me?.profile?.timezone) : null), [detail, me?.profile?.timezone, Math.floor(now / 15000)]);
   const baseAnim = petAnimation(est);
   const anim: PetAnimation = flash ? flash.anim : baseAnim;
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    setEngineLocale(locale);
+  }, [locale]);
 
   // Open the tab requested by the popup ("Alerts", "Chat"...) and clear the request.
   useEffect(() => {
@@ -82,24 +93,26 @@ function Panel() {
       const res = await sendToBackground<ActionResponse>({ type: 'CARE_ACTION', action, ...extra });
       setBusy(false);
       if (!res.ok || !res.data) {
-        push(res.error || 'Could not reach the server. Try again.', 'error');
+        push(res.error || t('panel.error.unreachable'), 'error');
         return;
       }
       const data = res.data;
       if (!data.ok) {
-        push(data.message || 'Not right now.', 'info');
+        push(data.message || t('panel.error.notRightNow'), 'info');
         return;
       }
       const gains: { id: number; text: string }[] = [];
-      if (data.xpGained) gains.push({ id: flashId.current++, text: `+${data.xpGained} XP` });
-      if (data.coinsGained) gains.push({ id: flashId.current++, text: `+${data.coinsGained} coins` });
+      if (data.xpGained) gains.push({ id: flashId.current++, text: t('panel.toast.xpGain', { amount: data.xpGained }) });
+      if (data.coinsGained) gains.push({ id: flashId.current++, text: t('panel.toast.coinGain', { amount: data.coinsGained }) });
       setFlash({ id: Date.now(), action, anim: careAnimation(action), gains, until: Date.now() + 2300 });
       push(data.message, 'success');
-      for (const a of data.achievements || []) push(`${a.name} unlocked (+${a.coins} coins)`, 'achievement', 'Achievement');
-      if (data.evolvedTo) push(`${data.pet.name} evolved into ${stageLabel(data.evolvedTo)}!`, 'achievement', 'Evolution');
-      if (data.hatched) push('Welcome to the world, little one!', 'achievement', 'Hatched');
+      for (const a of data.achievements || [])
+        push(t('panel.toast.achievementUnlocked', { name: a.name, coins: a.coins }), 'achievement', t('panel.toast.achievementTitle'));
+      if (data.evolvedTo)
+        push(t('panel.toast.evolved', { name: data.pet.name, stage: stageLabel(data.evolvedTo, locale) }), 'achievement', t('panel.toast.evolutionTitle'));
+      if (data.hatched) push(t('panel.toast.hatchedMsg'), 'achievement', t('panel.toast.hatchedTitle'));
     },
-    [busy, push],
+    [busy, locale, push, t],
   );
 
   // When the egg timer finishes, ask for a fresh snapshot so the hatched pet appears.
@@ -115,18 +128,20 @@ function Panel() {
 
   if (!snap) {
     return (
-      <div className="panel-root">
-        <header className="panel-header">
-          <div className="panel-header-top">
-            <Logo />
-          </div>
-        </header>
-        <div className="panel-content">
-          <div className="card row" style={{ justifyContent: 'center', padding: 24 }}>
-            <Spinner /> <span className="muted small">Loading PAWBIT…</span>
+      <I18nProvider locale={locale}>
+        <div className="panel-root">
+          <header className="panel-header">
+            <div className="panel-header-top">
+              <Logo />
+            </div>
+          </header>
+          <div className="panel-content">
+            <div className="card row" style={{ justifyContent: 'center', padding: 24 }}>
+              <Spinner /> <span className="muted small">{t('panel.loading')}</span>
+            </div>
           </div>
         </div>
-      </div>
+      </I18nProvider>
     );
   }
 
@@ -134,46 +149,49 @@ function Panel() {
 
   if (!snap.token || !me) {
     return (
-      <div className="panel-root">
-        <header className="panel-header">
-          <div className="panel-header-top">
-            <Logo />
-            <span className="chip chip-lav">Side Panel</span>
+      <I18nProvider locale={locale}>
+        <div className="panel-root">
+          <header className="panel-header">
+            <div className="panel-header-top">
+              <Logo />
+              <span className="chip chip-lav">{t('panel.sidePanel')}</span>
+            </div>
+          </header>
+          <div className="auth-shell">
+            <div>
+              <h1 style={{ fontSize: 21 }}>{t('panel.auth.title')}</h1>
+              <p className="small muted" style={{ marginTop: 4 }}>
+                {t('panel.auth.sub')}
+              </p>
+            </div>
+            <div className="card">
+              <AuthForm apiBase={snap.prefs.apiBase} />
+            </div>
+            <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/register' })}>
+              <ExternalLink size={13} /> {t('panel.auth.openWeb')}
+            </button>
           </div>
-        </header>
-        <div className="auth-shell">
-          <div>
-            <h1 style={{ fontSize: 21 }}>Your browser's little friend</h1>
-            <p className="small muted" style={{ marginTop: 4 }}>
-              Sign in with your PAWBIT account to care for your companion, chat, manage your bag and claim daily quests right here.
-            </p>
-          </div>
-          <div className="card">
-            <AuthForm apiBase={snap.prefs.apiBase} />
-          </div>
-          <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/register' })}>
-            <ExternalLink size={13} /> Open the PAWBIT website
-          </button>
+          <ToastHost toasts={toasts} dismiss={dismiss} />
         </div>
-        <ToastHost toasts={toasts} dismiss={dismiss} />
-      </div>
+      </I18nProvider>
     );
   }
 
   const switchPet = async (petId: string) => {
     if (petId === snap.activePetId) return;
     const res = await sendToBackground({ type: 'SET_ACTIVE_PET', petId });
-    if (!res.ok) push(res.error || 'Could not switch companion.', 'error');
+    if (!res.ok) push(res.error || t('panel.error.switchFailed'), 'error');
   };
 
   return (
+    <I18nProvider locale={locale}>
     <div className="panel-root">
       <header className="panel-header">
         <div className="panel-header-top">
           <div className="row" style={{ gap: 6, minWidth: 0 }}>
             <Logo compact />
             {snap.pets.length > 1 ? (
-              <select className="panel-pet-select" aria-label="Active companion" value={snap.activePetId || ''} onChange={(e) => void switchPet(e.target.value)}>
+              <select className="panel-pet-select" aria-label={t('panel.activeCompanion')} value={snap.activePetId || ''} onChange={(e) => void switchPet(e.target.value)}>
                 {snap.pets.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -188,13 +206,13 @@ function Panel() {
           </div>
           <div className="row" style={{ gap: 5 }}>
             <CoinChip coins={me.wallet.coins} gems={me.wallet.gems} />
-            <button className="icon-btn" title="Sync now" aria-label="Sync now" onClick={() => void sendToBackground({ type: 'SYNC', force: true }).then((r) => (r.ok ? push('Synced with the server.', 'success') : push(r.error || 'Sync failed', 'error')))}>
+            <button className="icon-btn" title={t('panel.syncNow')} aria-label={t('panel.syncNow')} onClick={() => void sendToBackground({ type: 'SYNC', force: true }).then((r) => (r.ok ? push(t('panel.synced'), 'success') : push(r.error || t('panel.syncFailed'), 'error')))}>
               <PixelGlyph name="refresh" size={15} />
             </button>
-            <button className="icon-btn" title="Open the PAWBIT website" aria-label="Open the PAWBIT website" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: detail ? `/play/${detail.pet.id}` : '/dashboard' })}>
+            <button className="icon-btn" title={t('panel.openWebsite')} aria-label={t('panel.openWebsite')} onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: detail ? `/play/${detail.pet.id}` : '/dashboard' })}>
               <PixelGlyph name="external" size={15} />
             </button>
-            <button className="icon-btn" title="Extension settings" aria-label="Extension settings" onClick={() => void chrome.runtime.openOptionsPage()}>
+            <button className="icon-btn" title={t('panel.extensionSettings')} aria-label={t('panel.extensionSettings')} onClick={() => void chrome.runtime.openOptionsPage()}>
               <PixelGlyph name="settings" size={15} />
             </button>
           </div>
@@ -202,11 +220,11 @@ function Panel() {
       </header>
 
       <main className="panel-content">
-        {snap.lastSyncError && !snap.lastSyncError.startsWith('Your session') && (
+        {snap.lastSyncError && !isSessionMessage(snap.lastSyncError) && (
           <div className="alert" role="alert">
-            <span className="grow">Offline — showing your last synced state. {snap.lastSyncError}</span>
+            <span className="grow">{t('panel.offline', { error: snap.lastSyncError })}</span>
             <button className="btn btn-ghost btn-sm" onClick={() => void sendToBackground({ type: 'SYNC', force: true })}>
-              Retry
+              {t('panel.retry')}
             </button>
           </div>
         )}
@@ -216,18 +234,18 @@ function Panel() {
         ) : snap.pets.length === 0 ? (
           <div className="card col center" style={{ alignItems: 'center', padding: '26px 16px' }}>
             <PixelGlyph name="sparkles" size={30} accent="var(--gold)" />
-            <h3 style={{ fontSize: 18 }}>No companion yet</h3>
-            <p className="small muted">Your first companion is free. Choose one of twelve original friends on the PAWBIT website, then come back here to care for them.</p>
+            <h3 style={{ fontSize: 18 }}>{t('panel.noCompanion.title')}</h3>
+            <p className="small muted">{t('panel.noCompanion.sub')}</p>
             <button className="btn" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/adopt' })}>
-              Adopt your first pet
+              {t('panel.noCompanion.cta')}
             </button>
           </div>
         ) : !detail || !est ? (
           <div className="card col" style={{ alignItems: 'center', padding: 22 }}>
             <Spinner />
-            <span className="small muted">Waking your companion…</span>
+            <span className="small muted">{t('panel.waking')}</span>
             <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'SYNC', force: true })}>
-              Retry sync
+              {t('panel.retrySync')}
             </button>
           </div>
         ) : tab === 'home' ? (
@@ -254,20 +272,21 @@ function Panel() {
         )}
       </main>
 
-      <nav className="bottom-nav" role="tablist" aria-label="Extension sections">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`bottom-tab ${tab === t.id ? 'tab-active' : ''}`} onClick={() => setTab(t.id)}>
+      <nav className="bottom-nav" role="tablist" aria-label={t('panel.nav.sections')}>
+        {TABS.map((tabDef) => (
+          <button key={tabDef.id} role="tab" aria-selected={tab === tabDef.id} className={`bottom-tab ${tab === tabDef.id ? 'tab-active' : ''}`} onClick={() => setTab(tabDef.id)}>
             <span className="bottom-tab-icon">
-              <PixelGlyph name={t.icon} size={20} />
-              {t.id === 'alerts' && unread > 0 && <span className="bottom-badge">{unread > 9 ? '9+' : unread}</span>}
+              <PixelGlyph name={tabDef.icon} size={20} />
+              {tabDef.id === 'alerts' && unread > 0 && <span className="bottom-badge">{unread > 9 ? '9+' : unread}</span>}
             </span>
-            <span>{t.label}</span>
+            <span>{t(tabDef.labelKey)}</span>
           </button>
         ))}
       </nav>
 
       <ToastHost toasts={toasts} dismiss={dismiss} />
     </div>
+    </I18nProvider>
   );
 }
 
@@ -296,6 +315,8 @@ function HomeTab({
   push: (message: string, kind?: 'info' | 'success' | 'error' | 'achievement', title?: string) => void;
   onOpenTab: (tab: TabId) => void;
 }) {
+  const t = useT();
+  const locale = snap.prefs.locale;
   const [feedOpen, setFeedOpen] = useState(false);
   const p = detail.pet;
   const room = roomCss(detail.habitat?.wallpaper, detail.habitat?.flooring);
@@ -340,16 +361,16 @@ function HomeTab({
         ))}
         <div className="room-vignette" />
         <div className="room-top">
-          <span className="chip chip-lav">{stageLabel(est.stage)}</span>
+          <span className="chip chip-lav">{stageLabel(est.stage, locale)}</span>
           <span className="chip" style={{ background: 'rgba(10,7,26,.5)', color: '#fff' }}>
-            Lv {est.level}
+            {t('panel.level', { level: est.level })}
           </span>
           {est.sleeping && (
             <span className="chip" style={{ background: 'rgba(10,7,26,.5)', color: '#C9D8FF' }}>
-              Sleeping
+              {t('panel.home.sleeping')}
             </span>
           )}
-          {est.sick && <span className="chip chip-danger">Sick</span>}
+          {est.sick && <span className="chip chip-danger">{t('panel.home.sick')}</span>}
         </div>
         <div className="room-pet" key={`${est.stage}-${est.characterId}`}>
           <PetCanvas
@@ -360,7 +381,7 @@ function HomeTab({
             animation={anim}
             sleeping={est.sleeping}
             size={204}
-            title={`${est.name}, your ${characterName(est.characterId)} companion`}
+            title={t('panel.home.petTitle', { name: est.name, character: characterName(est.characterId) })}
           />
         </div>
         {flash && <CareBurst burst={{ id: flash.id, action: flash.action }} />}
@@ -369,7 +390,7 @@ function HomeTab({
           <div>
             <div className="room-name">{est.name}</div>
             <div className="room-sub">
-              {characterName(est.characterId)} · {stageLabel(est.stage)} · Lv {est.level}
+              {characterName(est.characterId)} · {stageLabel(est.stage, locale)} · {t('panel.level', { level: est.level })}
             </div>
           </div>
         </div>
@@ -377,18 +398,18 @@ function HomeTab({
 
       {est.stage === 'egg' ? (
         <div className="card egg-panel">
-          <h3 style={{ fontSize: 17 }}>{est.name}'s egg</h3>
-          <p className="small muted">Your new friend is getting ready to meet you. The egg hatches on its own after a few seconds — or nudge it when the timer is done.</p>
+          <h3 style={{ fontSize: 17 }}>{t('panel.home.eggTitle', { name: est.name })}</h3>
+          <p className="small muted">{t('panel.home.eggDesc')}</p>
           {(() => {
             const left = (est.hatchAt || 0) - now;
             const ready = left <= 0;
             return (
               <>
                 <span className="chip chip-gold" style={{ fontSize: 13, padding: '4px 12px' }}>
-                  {ready ? 'Ready to hatch!' : `Hatching in ${formatCountdown(left)}`}
+                  {ready ? t('panel.home.hatchReady') : t('panel.home.hatchingIn', { time: formatCountdown(left) })}
                 </span>
                 <button className={`btn ${ready ? '' : 'btn-secondary'}`} disabled={!ready || busy} onClick={() => void care('hatch')}>
-                  {busy ? <Spinner /> : <PixelGlyph name="sparkles" size={15} accent="var(--gold)" />} Hatch now
+                  {busy ? <Spinner /> : <PixelGlyph name="sparkles" size={15} accent="var(--gold)" />} {t('panel.home.hatchNow')}
                 </button>
               </>
             );
@@ -399,30 +420,30 @@ function HomeTab({
           <div className="card pet-panel">
             <div className="row-between">
               <span className="small bold" style={{ color: 'var(--lav)' }}>
-                {moodLine(est)}
+                {moodLine(est, t)}
               </span>
-              <span className="tiny muted" title="Experience toward the next level">
+              <span className="tiny muted" title={t('panel.home.xpTitle')}>
                 {xp.into}/{xp.need} XP
               </span>
             </div>
-            <div className="bar bar-sm" role="progressbar" aria-label="Experience" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(xp.ratio * 100)}>
+            <div className="bar bar-sm" role="progressbar" aria-label={t('panel.home.xpAria')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(xp.ratio * 100)}>
               <div className="bar-fill" style={{ width: `${Math.round(xp.ratio * 100)}%`, ['--bar-color' as any]: 'var(--lav)' }} />
             </div>
             <div className="stat-grid-2">
-              <StatBar label="Hunger" value={est.stats.hunger} color="#FFB84D" compact />
-              <StatBar label="Thirst" value={est.stats.thirst} color="#7FD8FF" compact />
-              <StatBar label="Happiness" value={est.stats.happiness} color="#FF8FB8" compact />
-              <StatBar label="Energy" value={est.stats.energy} color="#FFE066" compact />
-              <StatBar label="Hygiene" value={est.stats.hygiene} color="#6FE7C8" compact />
-              <StatBar label="Health" value={est.stats.health} color="#FF7A6B" compact />
-              <StatBar label="Friendship" value={est.stats.friendship} color="#C9B8FF" compact />
-              <StatBar label="Intelligence" value={est.stats.intelligence} max={200} color="#7FD8FF" compact />
+              <StatBar label={t('panel.stat.hunger')} value={est.stats.hunger} color="#FFB84D" compact />
+              <StatBar label={t('panel.stat.thirst')} value={est.stats.thirst} color="#7FD8FF" compact />
+              <StatBar label={t('panel.stat.happiness')} value={est.stats.happiness} color="#FF8FB8" compact />
+              <StatBar label={t('panel.stat.energy')} value={est.stats.energy} color="#FFE066" compact />
+              <StatBar label={t('panel.stat.hygiene')} value={est.stats.hygiene} color="#6FE7C8" compact />
+              <StatBar label={t('panel.stat.health')} value={est.stats.health} color="#FF7A6B" compact />
+              <StatBar label={t('panel.stat.friendship')} value={est.stats.friendship} color="#C9B8FF" compact />
+              <StatBar label={t('panel.stat.intelligence')} value={est.stats.intelligence} max={200} color="#7FD8FF" compact />
             </div>
             {warnings.length > 0 && (
               <div className="row wrap" style={{ gap: 4 }}>
                 {warnings.map((w) => (
                   <span key={w.key} className={`chip ${w.severity === 'critical' ? 'chip-danger' : 'chip-gold'}`}>
-                    {warningSentence(est.name, w.key)}
+                    {warningSentence(est.name, w.key, locale)}
                   </span>
                 ))}
               </div>
@@ -443,41 +464,41 @@ function HomeTab({
           )}
 
           <div>
-            <div className="section-title">Care</div>
+            <div className="section-title">{t('panel.home.care')}</div>
             <div className="actions-grid" style={{ marginTop: 6 }}>
               <button className="care-btn care-btn-primary" aria-pressed={feedOpen} disabled={busy} onClick={() => setFeedOpen((v) => !v)}>
-                <PixelGlyph name="food" size={18} accent="#FFB84D" /> Feed
+                <PixelGlyph name="food" size={18} accent="#FFB84D" /> {t('panel.action.feed')}
               </button>
-              {actionBtn('water', 'Water', 'water', '#7FD8FF')}
-              {actionBtn('pet', 'Pet', 'heart', '#FF8FB8')}
-              {actionBtn('hug', 'Hug', 'heart', '#FF8FB8')}
-              {actionBtn('play', 'Play', 'play', '#FFE066')}
-              {actionBtn('train', 'Train', 'evolve', '#C9B8FF')}
-              {actionBtn('bathe', 'Bathe', 'bath', '#7FD8FF')}
-              {actionBtn('brush', 'Brush', 'brush', '#C9B8FF')}
-              {actionBtn('clean-room', 'Tidy room', 'sparkles', '#6FE7C8')}
-              {actionBtn(est.sleeping ? 'wake' : 'sleep', est.sleeping ? 'Wake up' : 'Sleep', est.sleeping ? 'sun' : 'moon', '#FFE066')}
-              {actionBtn('reward', 'Reward', 'gift', '#FFE066')}
-              {actionBtn('comfort', 'Comfort', 'heart', '#6FE7C8')}
+              {actionBtn('water', t('panel.action.water'), 'water', '#7FD8FF')}
+              {actionBtn('pet', t('panel.action.pet'), 'heart', '#FF8FB8')}
+              {actionBtn('hug', t('panel.action.hug'), 'heart', '#FF8FB8')}
+              {actionBtn('play', t('panel.action.play'), 'play', '#FFE066')}
+              {actionBtn('train', t('panel.action.train'), 'evolve', '#C9B8FF')}
+              {actionBtn('bathe', t('panel.action.bathe'), 'bath', '#7FD8FF')}
+              {actionBtn('brush', t('panel.action.brush'), 'brush', '#C9B8FF')}
+              {actionBtn('clean-room', t('panel.action.tidyRoom'), 'sparkles', '#6FE7C8')}
+              {actionBtn(est.sleeping ? 'wake' : 'sleep', est.sleeping ? t('panel.action.wake') : t('panel.action.sleep'), est.sleeping ? 'sun' : 'moon', '#FFE066')}
+              {actionBtn('reward', t('panel.action.reward'), 'gift', '#FFE066')}
+              {actionBtn('comfort', t('panel.action.comfort'), 'heart', '#6FE7C8')}
               {(est.sick || medicineQty > 0 || vitaminsQty > 0) &&
-                actionBtn('medicine', est.sick ? 'Medicine' : medId === 'medicine' ? 'Care Drops' : 'Vitamins', 'health', '#FF8FB8', undefined, { itemId: medId })}
+                actionBtn('medicine', est.sick ? t('panel.action.medicine') : medId === 'medicine' ? t('panel.action.careDrops') : t('panel.action.vitamins'), 'health', '#FF8FB8', undefined, { itemId: medId })}
             </div>
             <p className="tiny faint" style={{ marginTop: 6 }}>
-              Care actions update your real pet on the server. Energy is restored by sleep; hygiene, hunger and thirst change over time.
+              {t('panel.home.careHint')}
             </p>
           </div>
 
           <div className="row" style={{ gap: 6 }}>
             <button className="btn btn-secondary btn-sm grow" onClick={() => onOpenTab('chat')}>
-              <PixelGlyph name="chat" size={15} accent="#6FE7C8" /> Talk to {est.name}
+              <PixelGlyph name="chat" size={15} accent="#6FE7C8" /> {t('panel.home.talkTo', { name: est.name })}
             </button>
             <button className="btn btn-secondary btn-sm grow" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: `/play/${p.id}/diary` })}>
-              <ExternalLink size={13} /> Diary
+              <ExternalLink size={13} /> {t('panel.home.diary')}
             </button>
           </div>
           {snap.lastSyncAt && (
-            <p className="tiny faint center" onClick={() => push('Synced from the PAWBIT server.', 'info')}>
-              Server-synced {timeAgo(snap.lastSyncAt, now)} · stats tick locally between syncs
+            <p className="tiny faint center" onClick={() => push(t('panel.home.syncedPush'), 'info')}>
+              {t('panel.home.syncedFooter', { time: timeAgo(snap.lastSyncAt, now, locale) })}
             </p>
           )}
         </>
@@ -486,49 +507,39 @@ function HomeTab({
   );
 }
 
-function moodLine(pet: PetState & { mood?: string }): string {
-  if (pet.sleeping) return `${pet.name} is fast asleep. Sweet dreams!`;
-  if (pet.sick) return `${pet.name} is not feeling well. Some medicine and rest will help.`;
-  const map: Record<string, string> = {
-    ecstatic: 'is over the moon to see you!',
-    happy: 'is happy to see you!',
-    content: 'is feeling content.',
-    neutral: 'is doing okay.',
-    sad: 'is feeling a little down.',
-    hungry: 'is getting hungry.',
-    thirsty: 'could use some water.',
-    dirty: 'could use a bath.',
-    sleepy: 'is getting sleepy.',
-    tired: 'is tired.',
-  };
-  return `${pet.name} ${map[pet.mood || 'neutral'] || 'is doing okay.'}`;
+const MOOD_KEYS = ['ecstatic', 'happy', 'content', 'neutral', 'sad', 'hungry', 'thirsty', 'dirty', 'sleepy', 'tired'];
+
+function moodLine(pet: PetState & { mood?: string }, t: TFunction): string {
+  if (pet.sleeping) return t('panel.mood.sleeping', { name: pet.name });
+  if (pet.sick) return t('panel.mood.sick', { name: pet.name });
+  const mood = pet.mood && MOOD_KEYS.includes(pet.mood) ? pet.mood : 'neutral';
+  return t(`panel.mood.${mood}`, { name: pet.name });
 }
 
 function FoodPicker({ foods, characterId, onPick, onClose, onShop }: { foods: FoodEntry[]; characterId: string; onPick: (f: FoodEntry) => void; onClose: () => void; onShop: () => void }) {
+  const t = useT();
   const owned = foods.filter((f) => f.quantity > 0);
   const [q, setQ] = useState('');
-  const metaRef = useRef<Record<string, { favorite: boolean }>>({});
-  void metaRef;
   const list = owned.filter((f) => !q || f.name.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div className="food-picker" role="group" aria-label="Choose food">
+    <div className="food-picker" role="group" aria-label={t('panel.food.choose')}>
       <div className="row-between" style={{ padding: '0 2px' }}>
-        <span className="small bold">Feed a snack</span>
-        <button className="btn btn-ghost btn-sm" style={{ padding: '0 5px' }} onClick={onClose} aria-label="Close food picker">
+        <span className="small bold">{t('panel.food.feedSnack')}</span>
+        <button className="btn btn-ghost btn-sm" style={{ padding: '0 5px' }} onClick={onClose} aria-label={t('panel.food.close')}>
           ×
         </button>
       </div>
-      {owned.length > 4 && <input className="input" style={{ padding: '5px 9px' }} placeholder="Search your food…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search food" />}
+      {owned.length > 4 && <input className="input" style={{ padding: '5px 9px' }} placeholder={t('panel.food.searchPh')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('panel.food.searchAria')} />}
       {owned.length === 0 ? (
         <div className="col" style={{ alignItems: 'center', padding: '8px 4px' }}>
-          <span className="small muted">Your food bag is empty.</span>
+          <span className="small muted">{t('panel.food.empty')}</span>
           <button className="btn btn-sm" onClick={onShop}>
-            Visit the food shop
+            {t('panel.food.shop')}
           </button>
         </div>
       ) : list.length === 0 ? (
         <span className="small muted" style={{ padding: 6 }}>
-          No food matches “{q}”.
+          {t('panel.food.noMatches', { query: q })}
         </span>
       ) : (
         list.map((f) => (
@@ -539,11 +550,11 @@ function FoodPicker({ foods, characterId, onPick, onClose, onShop }: { foods: Fo
                 {f.name} <span className="faint">×{f.quantity}</span>
               </div>
               <div className="tiny muted">
-                +{Math.round(f.hunger)} hunger · +{Math.round(f.happiness)} joy · +{Math.round(f.thirst)} thirst
+                {t('panel.food.stats', { hunger: Math.round(f.hunger), happiness: Math.round(f.happiness), thirst: Math.round(f.thirst) })}
               </div>
             </div>
             <button className="btn btn-sm" onClick={() => onPick(f)}>
-              Feed
+              {t('panel.food.feed')}
             </button>
           </div>
         ))
@@ -555,6 +566,8 @@ function FoodPicker({ foods, characterId, onPick, onClose, onShop }: { foods: Fo
 // ── Chat tab ──────────────────────────────────────────────────────────────
 
 function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDetail; est: PetState; push: (m: string, k?: 'info' | 'success' | 'error' | 'achievement', t?: string) => void }) {
+  const t = useT();
+  const locale = snap.prefs.locale;
   const petId = est.id;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null);
@@ -576,11 +589,11 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
       setAiEnabled(thread.aiEnabled !== false);
       setAiConfigured(!!thread.aiConfigured);
     } catch (err) {
-      setLoadError(errorText(err));
+      setLoadError(errorText(err, locale));
     } finally {
       setLoading(false);
     }
-  }, [petId]);
+  }, [locale, petId]);
 
   useEffect(() => {
     void load();
@@ -598,7 +611,7 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
     const text = input.trim();
     if (!text || sending) return;
     if (text.length > 1000) {
-      push('Messages can have up to 1000 characters.', 'error');
+      push(t('panel.chat.tooLong'), 'error');
       return;
     }
     setInput('');
@@ -615,7 +628,7 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
       if (res.usage) setUsage(res.usage);
       setAiConfigured(!!res.aiConfigured);
       if (res.newMemories && res.newMemories.length > 0) {
-        push(`Remembered: ${res.newMemories[0]}`, 'info', `${est.name} will remember that`);
+        push(t('panel.chat.remembered', { memory: res.newMemories[0] }), 'info', t('panel.chat.rememberTitle', { name: est.name }));
       }
     } catch (err) {
       setMessages((m) => m.filter((x) => x.id !== temp.id));
@@ -625,7 +638,7 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
         if (err.code === 'chat_limit' && err.data?.usage) setUsage(err.data.usage);
         if (err.code === 'ai_disabled') setAiEnabled(false);
       } else {
-        push(errorText(err), 'error');
+        push(errorText(err, locale), 'error');
       }
     } finally {
       setSending(false);
@@ -633,13 +646,13 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
   };
 
   const clear = async () => {
-    if (!window.confirm(`Clear the conversation with ${est.name}? This cannot be undone.`)) return;
+    if (!window.confirm(t('panel.chat.clearConfirm', { name: est.name }))) return;
     try {
       await apiChatClear(petId);
       setMessages([]);
-      push('Conversation cleared.', 'success');
+      push(t('panel.chat.cleared'), 'success');
     } catch (err) {
-      push(errorText(err), 'error');
+      push(errorText(err, locale), 'error');
     }
   };
 
@@ -657,53 +670,53 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
               <div className="bold" style={{ fontSize: 14 }}>
                 {est.name}
               </div>
-              <div className="tiny muted">Talks with the server's personality engine · {characterName(est.characterId)}</div>
+              <div className="tiny muted">{t('panel.chat.subtitle', { character: characterName(est.characterId) })}</div>
             </div>
           </div>
-          <button className="icon-btn" title="Clear conversation" aria-label="Clear conversation" onClick={() => void clear()} disabled={messages.length === 0}>
+          <button className="icon-btn" title={t('panel.chat.clearTitle')} aria-label={t('panel.chat.clearTitle')} onClick={() => void clear()} disabled={messages.length === 0}>
             <Trash2 size={13} />
           </button>
         </div>
         <div className="row wrap" style={{ gap: 5 }}>
-          <span className={`chip ${localOnly ? '' : 'chip-mint'}`} title={localOnly ? 'No external AI provider is configured on the server. Replies come from the built-in, character-specific personality engine.' : 'Replies come from the configured AI provider through your PAWBIT server.'}>
-            {localOnly ? 'Local personality engine' : 'AI connected'}
+          <span className={`chip ${localOnly ? '' : 'chip-mint'}`} title={localOnly ? t('panel.chat.localTitle') : t('panel.chat.aiTitle')}>
+            {localOnly ? t('panel.chat.localChip') : t('panel.chat.aiChip')}
           </span>
           {usage && (
             <span className="chip chip-lav">
-              {usage.used} / {usage.limit} today
+              {t('panel.chat.usage', { used: usage.used, limit: usage.limit })}
             </span>
           )}
-          {usedProvider === 'safety' && <span className="chip chip-gold">Safety reply</span>}
-          {snap.me?.entitlements?.aiDailyLimit ? <span className="chip">{snap.me.tier === 'premium' ? 'Premium' : 'Free'} plan</span> : null}
+          {usedProvider === 'safety' && <span className="chip chip-gold">{t('panel.chat.safetyChip')}</span>}
+          {snap.me?.entitlements?.aiDailyLimit ? <span className="chip">{snap.me.tier === 'premium' ? t('panel.plan.premiumPlan') : t('panel.plan.freePlan')}</span> : null}
         </div>
       </div>
 
       <div className="chat-box" ref={scroller} aria-live="polite">
         {loading ? (
           <div className="row" style={{ justifyContent: 'center', padding: 18 }}>
-            <Spinner /> <span className="small muted">Loading conversation…</span>
+            <Spinner /> <span className="small muted">{t('panel.chat.loading')}</span>
           </div>
         ) : loadError ? (
           <div className="alert">
             <span className="grow">{loadError}</span>
             <button className="btn btn-ghost btn-sm" onClick={() => void load()}>
-              Retry
+              {t('panel.retry')}
             </button>
           </div>
         ) : isEgg ? (
-          <div className="card center small muted">Chat opens after {est.name} hatches. Check the Home tab!</div>
+          <div className="card center small muted">{t('panel.chat.egg', { name: est.name })}</div>
         ) : !aiEnabled ? (
-          <div className="card center small muted">AI chat is turned off in your account settings. Turn it on in the PAWBIT website settings to talk with {est.name}.</div>
+          <div className="card center small muted">{t('panel.chat.disabled', { name: est.name })}</div>
         ) : messages.length === 0 ? (
           <div className="card center col" style={{ alignItems: 'center', padding: '18px 12px' }}>
-            <PetCanvas characterId={est.characterId} stage={est.stage} branchId={est.branch} equipped={detail.pet.equipped || []} size={72} />
+            <PetCanvas characterId={est.characterId} stage={est.stage} branchId={est.branch} equipped={detail.pet.equipped || []} size={72} title={est.name} />
             <p className="small muted">
-              Say hello to {est.name}! Ask how they feel, tell them about your day, or share something you would like them to remember.
+              {t('panel.chat.hello', { name: est.name })}
             </p>
             <div className="row wrap" style={{ justifyContent: 'center', gap: 5 }}>
-              {['How are you today?', 'What did you do today?', 'I am a little tired.'].map((q) => (
-                <button key={q} className="btn btn-secondary btn-sm" onClick={() => setInput(q)}>
-                  {q}
+              {['panel.chat.suggestion1', 'panel.chat.suggestion2', 'panel.chat.suggestion3'].map((key) => (
+                <button key={key} className="btn btn-secondary btn-sm" onClick={() => setInput(t(key))}>
+                  {t(key)}
                 </button>
               ))}
             </div>
@@ -716,7 +729,7 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
                 <div className={`bubble ${m.role === 'user' ? 'bubble-user' : 'bubble-pet'}`}>{m.content}</div>
               </div>
               {m.role === 'assistant' && m.provider && m.provider !== 'external' && (
-                <div className="bubble-meta">{m.provider === 'safety' ? 'Safety support reply' : m.provider === 'local-fallback' ? 'Local personality engine (AI unavailable)' : 'Local personality engine'}</div>
+                <div className="bubble-meta">{m.provider === 'safety' ? t('panel.chat.metaSafety') : m.provider === 'local-fallback' ? t('panel.chat.metaFallback') : t('panel.chat.metaLocal')}</div>
               )}
             </div>
           ))
@@ -724,7 +737,7 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
         {sending && (
           <div className="bubble-wrap assistant">
             <div className="bubble bubble-pet">
-              <span className="typing" aria-label={`${est.name} is typing`}>
+              <span className="typing" aria-label={t('panel.chat.typing', { name: est.name })}>
                 <span />
                 <span />
                 <span />
@@ -738,11 +751,11 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
         <textarea
           className="input chat-input"
           rows={1}
-          placeholder={isEgg ? 'Chat opens after hatching…' : `Write to ${est.name}…`}
+          placeholder={isEgg ? t('panel.chat.placeholderEgg') : t('panel.chat.placeholderWrite', { name: est.name })}
           value={input}
           maxLength={1000}
           disabled={isEgg || !aiEnabled || sending}
-          aria-label="Message"
+          aria-label={t('panel.chat.messageAria')}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -751,11 +764,11 @@ function ChatTab({ snap, detail, est, push }: { snap: ExtSnapshot; detail: PetDe
             }
           }}
         />
-        <button className="btn" onClick={() => void send()} disabled={!input.trim() || sending || isEgg || !aiEnabled} aria-label="Send message">
+        <button className="btn" onClick={() => void send()} disabled={!input.trim() || sending || isEgg || !aiEnabled} aria-label={t('panel.chat.sendAria')}>
           {sending ? <Spinner /> : <Send size={14} />}
         </button>
       </div>
-      <p className="tiny faint center">Chat never changes your pet's stats. Replies are playful and fictional; {est.name} is not a real person.</p>
+      <p className="tiny faint center">{t('panel.chat.footer', { name: est.name })}</p>
     </>
   );
 }
@@ -775,14 +788,15 @@ function BagTab({
   busy: boolean;
   care: (action: string, extra?: { foodId?: string; itemId?: string }) => Promise<void>;
 }) {
+  const t = useT();
   const inv: InventoryData | null = snap.inventory;
   const [section, setSection] = useState<'foods' | 'items'>('foods');
   if (!inv) {
     return (
       <div className="card col" style={{ alignItems: 'center', padding: 20 }}>
-        <Spinner /> <span className="small muted">Loading your bag…</span>
+        <Spinner /> <span className="small muted">{t('panel.bag.loading')}</span>
         <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'SYNC', force: true })}>
-          Retry sync
+          {t('panel.retrySync')}
         </button>
       </div>
     );
@@ -794,10 +808,10 @@ function BagTab({
       <div className="row-between">
         <div className="row" style={{ gap: 5 }}>
           <button className={`btn btn-sm ${section === 'foods' ? '' : 'btn-secondary'}`} aria-pressed={section === 'foods'} onClick={() => setSection('foods')}>
-            Foods ({foods.length})
+            {t('panel.bag.foods', { count: foods.length })}
           </button>
           <button className={`btn btn-sm ${section === 'items' ? '' : 'btn-secondary'}`} aria-pressed={section === 'items'} onClick={() => setSection('items')}>
-            Items ({items.length})
+            {t('panel.bag.items', { count: items.length })}
           </button>
         </div>
         <CoinChip coins={inv.wallet?.coins ?? snap.me?.wallet.coins ?? 0} gems={inv.wallet?.gems ?? snap.me?.wallet.gems ?? 0} />
@@ -806,9 +820,9 @@ function BagTab({
       {section === 'foods' ? (
         foods.length === 0 ? (
           <div className="card col center" style={{ alignItems: 'center', padding: 18 }}>
-            <p className="small muted">Your food bag is empty.</p>
+            <p className="small muted">{t('panel.food.empty')}</p>
             <button className="btn btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/shop' })}>
-              Visit the food shop
+              {t('panel.food.shop')}
             </button>
           </div>
         ) : (
@@ -821,24 +835,24 @@ function BagTab({
                     {f.name} <span className="faint">×{f.quantity}</span>
                   </div>
                   <div className="tiny muted">
-                    +{Math.round(f.hunger)} hunger · +{Math.round(f.thirst)} thirst · +{Math.round(f.happiness)} joy · {f.category}
+                    {t('panel.bag.foodStats', { hunger: Math.round(f.hunger), thirst: Math.round(f.thirst), happiness: Math.round(f.happiness), category: f.category })}
                   </div>
                 </div>
                 <button className="btn btn-sm" disabled={busy || est.stage === 'egg'} onClick={() => void care('feed', { foodId: f.id })}>
-                  Feed
+                  {t('panel.food.feed')}
                 </button>
               </div>
             ))}
             <button className="btn btn-secondary btn-sm btn-block" style={{ marginTop: 8 }} onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/shop' })}>
-              <ExternalLink size={12} /> Buy more food
+              <ExternalLink size={12} /> {t('panel.bag.buyMore')}
             </button>
           </div>
         )
       ) : items.length === 0 ? (
         <div className="card col center" style={{ alignItems: 'center', padding: 18 }}>
-          <p className="small muted">No items yet. Furniture, outfits and medicine appear here after you buy them.</p>
+          <p className="small muted">{t('panel.bag.emptyItems')}</p>
           <button className="btn btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/shop' })}>
-            Visit the shop
+            {t('panel.bag.visitShop')}
           </button>
         </div>
       ) : (
@@ -857,7 +871,7 @@ function BagTab({
                 </div>
                 {med ? (
                   <button className="btn btn-sm" disabled={busy || est.stage === 'egg'} onClick={() => void care('medicine', { itemId: it.id })}>
-                    Give
+                    {t('panel.bag.give')}
                   </button>
                 ) : (
                   <span className="chip">{it.category}</span>
@@ -866,11 +880,11 @@ function BagTab({
             );
           })}
           <button className="btn btn-secondary btn-sm btn-block" style={{ marginTop: 8 }} onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: `/play/${detail.pet.id}/habitat` })}>
-            <ExternalLink size={12} /> Open room editor on the website
+            <ExternalLink size={12} /> {t('panel.bag.openRoom')}
           </button>
         </div>
       )}
-      <p className="tiny faint center">Feed and medicine buttons use your real inventory on the server.</p>
+      <p className="tiny faint center">{t('panel.bag.footer')}</p>
     </>
   );
 }
@@ -878,6 +892,8 @@ function BagTab({
 // ── Quests tab ────────────────────────────────────────────────────────────
 
 function QuestsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'info' | 'success' | 'error' | 'achievement', t?: string) => void }) {
+  const t = useT();
+  const locale = snap.prefs.locale;
   const data = snap.quests;
   const [claiming, setClaiming] = useState<string | null>(null);
 
@@ -886,10 +902,10 @@ function QuestsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
     setClaiming(id);
     try {
       await apiClaimQuest(id);
-      push(`${name} complete — reward claimed!`, 'success');
+      push(t('panel.quests.claimedToast', { name }), 'success');
       await sendToBackground({ type: 'SYNC', force: true });
     } catch (err) {
-      push(errorText(err), 'error');
+      push(errorText(err, locale), 'error');
       void sendToBackground({ type: 'SYNC', force: true });
     } finally {
       setClaiming(null);
@@ -899,9 +915,9 @@ function QuestsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
   if (!data) {
     return (
       <div className="card col" style={{ alignItems: 'center', padding: 20 }}>
-        <Spinner /> <span className="small muted">Loading daily quests…</span>
+        <Spinner /> <span className="small muted">{t('panel.quests.loading')}</span>
         <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'SYNC', force: true })}>
-          Retry sync
+          {t('panel.retrySync')}
         </button>
       </div>
     );
@@ -910,8 +926,8 @@ function QuestsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
   return (
     <>
       <div className="row-between">
-        <span className="small bold">Daily quests</span>
-        <span className="tiny faint">{data.dateKey ? `Resets after ${data.dateKey}` : 'Resets daily'}</span>
+        <span className="small bold">{t('panel.quests.daily')}</span>
+        <span className="tiny faint">{data.dateKey ? t('panel.quests.resetsAfter', { date: data.dateKey }) : t('panel.quests.resetsDaily')}</span>
       </div>
       {(data.quests || []).map((q) => {
         const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
@@ -924,11 +940,11 @@ function QuestsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
               </div>
               {q.claimed ? (
                 <span className="chip chip-mint">
-                  <Check size={11} /> Claimed
+                  <Check size={11} /> {t('panel.quests.claimed')}
                 </span>
               ) : q.complete ? (
                 <button className="btn btn-sm btn-mint" disabled={claiming !== null} onClick={() => void claim(q.id, q.name)}>
-                  {claiming === q.id ? <Spinner /> : null} Claim
+                  {claiming === q.id ? <Spinner /> : null} {t('panel.quests.claim')}
                 </button>
               ) : (
                 <span className="chip">
@@ -940,15 +956,15 @@ function QuestsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
               <div className="bar-fill" style={{ width: `${pct}%`, ['--bar-color' as any]: q.complete ? 'var(--mint)' : 'var(--primary)' }} />
             </div>
             <div className="row" style={{ gap: 5 }}>
-              <span className="chip chip-gold">+{q.coins} coins</span>
-              <span className="chip chip-lav">+{q.xp} XP</span>
+              <span className="chip chip-gold">{t('panel.quests.coinReward', { coins: q.coins })}</span>
+              <span className="chip chip-lav">{t('panel.quests.xpReward', { xp: q.xp })}</span>
             </div>
           </div>
         );
       })}
       {(data.eventQuests || []).length > 0 && (
         <>
-          <div className="section-title">Seasonal events</div>
+          <div className="section-title">{t('panel.quests.events')}</div>
           {(data.eventQuests || []).map((eq, i) => (
             <div key={`${eq.eventId}-${i}`} className="card" style={{ padding: 11 }}>
               <div className="row-between">
@@ -956,14 +972,14 @@ function QuestsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
                 <span className="chip chip-pink">{eq.eventName}</span>
               </div>
               <p className="tiny muted" style={{ marginTop: 3 }}>
-                {eq.description} (+{eq.coins} coins, +{eq.xp} XP)
+                {eq.description} {t('panel.quests.eventReward', { coins: eq.coins, xp: eq.xp })}
               </p>
             </div>
           ))}
         </>
       )}
       <button className="btn btn-secondary btn-sm btn-block" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/quests' })}>
-        <ExternalLink size={12} /> View achievements on the website
+        <ExternalLink size={12} /> {t('panel.quests.viewAchievements')}
       </button>
     </>
   );
@@ -972,17 +988,19 @@ function QuestsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
 // ── Alerts tab ────────────────────────────────────────────────────────────
 
 const KIND_ICON: Record<string, string> = {
-  system: 'System',
-  friend: 'Friends',
-  gift: 'Gift',
-  social: 'Social',
-  billing: 'Membership',
-  achievement: 'Achievement',
-  event: 'Event',
-  care: 'Care',
+  system: 'panel.alerts.kind.system',
+  friend: 'panel.alerts.kind.friend',
+  gift: 'panel.alerts.kind.gift',
+  social: 'panel.alerts.kind.social',
+  billing: 'panel.alerts.kind.billing',
+  achievement: 'panel.alerts.kind.achievement',
+  event: 'panel.alerts.kind.event',
+  care: 'panel.alerts.kind.care',
 };
 
 function AlertsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'info' | 'success' | 'error' | 'achievement', t?: string) => void }) {
+  const t = useT();
+  const locale = snap.prefs.locale;
   const data = snap.notifications;
   const [busyId, setBusyId] = useState<number | 'all' | null>(null);
   const now = useNow(30000);
@@ -992,10 +1010,10 @@ function AlertsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
     setBusyId('all');
     try {
       await apiMarkAllNotificationsRead();
-      push('All notifications marked as read.', 'success');
+      push(t('panel.alerts.markedAll'), 'success');
       await sendToBackground({ type: 'SYNC', force: true });
     } catch (err) {
-      push(errorText(err), 'error');
+      push(errorText(err, locale), 'error');
     } finally {
       setBusyId(null);
     }
@@ -1008,7 +1026,7 @@ function AlertsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
       await apiMarkNotificationRead(id);
       await sendToBackground({ type: 'SYNC', force: true });
     } catch (err) {
-      push(errorText(err), 'error');
+      push(errorText(err, locale), 'error');
     } finally {
       setBusyId(null);
     }
@@ -1017,9 +1035,9 @@ function AlertsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
   if (!data) {
     return (
       <div className="card col" style={{ alignItems: 'center', padding: 20 }}>
-        <Spinner /> <span className="small muted">Loading notifications…</span>
+        <Spinner /> <span className="small muted">{t('panel.alerts.loading')}</span>
         <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'SYNC', force: true })}>
-          Retry sync
+          {t('panel.retrySync')}
         </button>
       </div>
     );
@@ -1032,33 +1050,33 @@ function AlertsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
     <>
       <div className="row-between">
         <span className="small bold">
-          Notifications {unread > 0 ? <span className="chip chip-pink">{unread} new</span> : null}
+          {t('panel.alerts.title')} {unread > 0 ? <span className="chip chip-pink">{t('panel.alerts.new', { count: unread })}</span> : null}
         </span>
         <button className="btn btn-secondary btn-sm" disabled={unread === 0 || busyId !== null} onClick={() => void markAll()}>
-          {busyId === 'all' ? <Spinner /> : <Check size={12} />} Mark all read
+          {busyId === 'all' ? <Spinner /> : <Check size={12} />} {t('panel.alerts.markAll')}
         </button>
       </div>
       {list.length === 0 ? (
         <div className="card center small muted" style={{ padding: 20 }}>
-          Nothing here yet. Adoption news, milestones and friendly updates will appear here.
+          {t('panel.alerts.empty')}
         </div>
       ) : (
         <div className="col" style={{ gap: 6 }}>
           {list.map((n) => (
-            <button key={n.id} className={`alert-card ${n.readAt ? '' : 'unread'}`} onClick={() => (n.readAt ? undefined : void markOne(n.id))} title={n.readAt ? undefined : 'Click to mark as read'}>
-              {!n.readAt && <span className="unread-dot" aria-label="Unread" />}
+            <button key={n.id} className={`alert-card ${n.readAt ? '' : 'unread'}`} onClick={() => (n.readAt ? undefined : void markOne(n.id))} title={n.readAt ? undefined : t('panel.alerts.markReadTitle')}>
+              {!n.readAt && <span className="unread-dot" aria-label={t('panel.alerts.unread')} />}
               <div className="grow">
                 <div className="row-between" style={{ gap: 6 }}>
                   <span className="small bold">{n.title}</span>
                   <span className="tiny faint" style={{ whiteSpace: 'nowrap' }}>
-                    {timeAgo(n.createdAt, now)}
+                    {timeAgo(n.createdAt, now, locale)}
                   </span>
                 </div>
                 <div className="tiny muted" style={{ marginTop: 2 }}>
                   {n.body}
                 </div>
                 <div className="row" style={{ marginTop: 4 }}>
-                  <span className="chip">{KIND_ICON[n.kind] || n.kind}</span>
+                  <span className="chip">{KIND_ICON[n.kind] ? t(KIND_ICON[n.kind]) : n.kind}</span>
                   {busyId === n.id && <Spinner />}
                 </div>
               </div>
@@ -1073,6 +1091,8 @@ function AlertsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'i
 // ── Settings tab ──────────────────────────────────────────────────────────
 
 function SettingsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 'info' | 'success' | 'error' | 'achievement', t?: string) => void }) {
+  const t = useT();
+  const locale = snap.prefs.locale;
   const [apiBase, setApiBase] = useState(snap.prefs.apiBase);
   const [appBase, setAppBase] = useState(snap.prefs.appBase);
   const [saving, setSaving] = useState(false);
@@ -1088,11 +1108,11 @@ function SettingsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 
     const api = normalizeBase(apiBase);
     const app = normalizeBase(appBase);
     if (!api) {
-      push('Server URL must start with http:// or https://', 'error');
+      push(t('panel.settings.serverUrlError'), 'error');
       return;
     }
     if (!app) {
-      push('Website URL must start with http:// or https://', 'error');
+      push(t('panel.settings.websiteUrlError'), 'error');
       return;
     }
     setSaving(true);
@@ -1104,7 +1124,7 @@ function SettingsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 
         try {
           const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
           if (!granted) {
-            push('Browser access to that server URL was not granted. Nothing was saved.', 'error');
+            push(t('panel.settings.permDenied'), 'error');
             return;
           }
         } catch {
@@ -1112,7 +1132,7 @@ function SettingsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 
         }
       }
       await savePrefs({ apiBase: api, appBase: app });
-      push('Settings saved.', 'success');
+      push(t('panel.settings.saved'), 'success');
       if (apiChanged) await sendToBackground({ type: 'SYNC', force: true });
     } finally {
       setSaving(false);
@@ -1120,63 +1140,86 @@ function SettingsTab({ snap, push }: { snap: ExtSnapshot; push: (m: string, k?: 
   };
 
   const signOut = async () => {
-    if (!window.confirm('Sign out of PAWBIT in this browser?')) return;
+    if (!window.confirm(t('panel.settings.signOutConfirm'))) return;
     setSigningOut(true);
     const res = await sendToBackground({ type: 'LOGOUT' });
     setSigningOut(false);
-    push(res.ok ? 'Signed out. See you soon!' : res.error || 'Could not sign out.', res.ok ? 'success' : 'error');
+    push(res.ok ? t('panel.settings.signedOut') : res.error || t('panel.settings.signOutError'), res.ok ? 'success' : 'error');
+  };
+
+  const changeLocale = async (raw: string) => {
+    const next = normalizeLocale(raw);
+    await savePrefs({ locale: next });
+    push(makeT(next)('panel.settings.languageSaved'), 'success');
   };
 
   return (
     <div className="settings-grid">
       <div className="card col">
-        <div className="section-title">Connection</div>
+        <div className="section-title">{t('panel.settings.connection')}</div>
         <div>
           <label className="label" htmlFor="sp-api">
-            PAWBIT server URL
+            {t('panel.settings.serverLabel')}
           </label>
           <input id="sp-api" className="input" type="url" value={apiBase} onChange={(e) => setApiBase(e.target.value)} spellCheck={false} placeholder="http://localhost:8787" />
           <p className="tiny faint" style={{ marginTop: 3 }}>
-            The extension talks only to this URL. No AI or payment keys live in the extension.
+            {t('panel.settings.serverHint')}
           </p>
         </div>
         <div>
           <label className="label" htmlFor="sp-app">
-            PAWBIT website URL
+            {t('panel.settings.websiteLabel')}
           </label>
           <input id="sp-app" className="input" type="url" value={appBase} onChange={(e) => setAppBase(e.target.value)} spellCheck={false} placeholder="http://localhost:5173" />
         </div>
         <button className="btn btn-sm" disabled={saving} onClick={() => void save()}>
-          {saving ? <Spinner /> : null} Save connection
+          {saving ? <Spinner /> : null} {t('panel.settings.saveConnection')}
         </button>
       </div>
 
       <div className="card col">
-        <div className="section-title">Companion & notifications</div>
-        <p className="small muted">Choose whether a floating companion can appear on websites, which sites are excluded, and which browser notifications you receive.</p>
+        <div className="section-title">{t('panel.settings.language')}</div>
+        <p className="small muted">{t('panel.settings.languageDesc')}</p>
+        <div>
+          <label className="label" htmlFor="sp-locale">
+            {t('panel.settings.languageLabel')}
+          </label>
+          <select id="sp-locale" className="input" aria-label={t('panel.settings.languageLabel')} value={snap.prefs.locale} onChange={(e) => void changeLocale(e.target.value)}>
+            {LOCALES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="card col">
+        <div className="section-title">{t('panel.settings.companionTitle')}</div>
+        <p className="small muted">{t('panel.settings.companionDesc')}</p>
         <button className="btn btn-secondary btn-sm" onClick={() => void chrome.runtime.openOptionsPage()}>
-          <Settings size={13} /> Open extension settings
+          <Settings size={13} /> {t('panel.settings.openOptions')}
         </button>
         <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/settings' })}>
-          <ExternalLink size={13} /> Account & privacy settings on the website
+          <ExternalLink size={13} /> {t('panel.settings.accountPrivacy')}
         </button>
       </div>
 
       <div className="card col">
-        <div className="section-title">Account</div>
+        <div className="section-title">{t('panel.settings.account')}</div>
         <p className="small muted">
-          Signed in as <span className="bold" style={{ color: 'var(--text)' }}>{snap.me?.user.email}</span>
+          {t('panel.settings.signedInAs')} <span className="bold" style={{ color: 'var(--text)' }}>{snap.me?.user.email}</span>
         </p>
         <div className="row wrap" style={{ gap: 5 }}>
-          <span className="chip chip-lav">{snap.me?.tier === 'premium' ? 'Premium' : 'Free'} plan</span>
-          <span className="chip">Last sync {timeAgo(snap.lastSyncAt)}</span>
+          <span className="chip chip-lav">{snap.me?.tier === 'premium' ? t('panel.plan.premiumPlan') : t('panel.plan.freePlan')}</span>
+          <span className="chip">{t('panel.settings.lastSync', { time: timeAgo(snap.lastSyncAt, Date.now(), locale) })}</span>
         </div>
         <button className="btn btn-danger btn-sm" disabled={signingOut} onClick={() => void signOut()}>
-          {signingOut ? <Spinner /> : null} Sign out
+          {signingOut ? <Spinner /> : null} {t('panel.settings.signOut')}
         </button>
       </div>
 
-      <p className="tiny faint center">PAWBIT Chrome Extension v1.0.0 · Your pet keeps ageing on the server even when Chrome is closed.</p>
+      <p className="tiny faint center">{t('panel.settings.footer')}</p>
     </div>
   );
 }

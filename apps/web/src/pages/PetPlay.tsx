@@ -44,21 +44,21 @@ const ACTION_ANIM: Record<string, PetAnimation> = {
   wake: 'happy',
 };
 
-const WARNING_TEXT: Record<string, string> = {
-  hunger: 'is hungry',
-  thirst: 'is thirsty',
-  happiness: 'feels lonely',
-  energy: 'is tired',
-  hygiene: 'needs a bath',
-  health: 'is not feeling well',
+const WARNING_KEYS: Record<string, string> = {
+  hunger: 'play.warn.hunger',
+  thirst: 'play.warn.thirst',
+  happiness: 'play.warn.happiness',
+  energy: 'play.warn.energy',
+  hygiene: 'play.warn.hygiene',
+  health: 'play.warn.health',
 };
 
 type OnboardTask = 'water' | 'feed' | 'play';
 
-const ONBOARD_TASKS: { id: OnboardTask; title: string; short: string; hint: string; glyph: UIGlyphName }[] = [
-  { id: 'water', title: 'Give water', short: 'A cool drink', hint: 'Press “Give water” — a cool drink makes your friend feel fresh.', glyph: 'water' },
-  { id: 'feed', title: 'Feed a snack', short: 'Pick a food', hint: 'Press “Feed a snack” and choose something from your bag.', glyph: 'food' },
-  { id: 'play', title: 'Play together', short: 'A little game', hint: 'Press “Play together” and watch your friend light up.', glyph: 'play' },
+const ONBOARD_TASKS: { id: OnboardTask; glyph: UIGlyphName }[] = [
+  { id: 'water', glyph: 'water' },
+  { id: 'feed', glyph: 'food' },
+  { id: 'play', glyph: 'play' },
 ];
 
 const onboardKey = (petId: string) => `pawbit.onboarding.${petId}`;
@@ -87,7 +87,7 @@ export default function PetPlay() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { reloadPets } = useOutletContext<{ reloadPets?: () => void }>() || {};
-  const { refresh, toast } = useApp();
+  const { refresh, toast, t } = useApp();
   const { data, error, loading, reload, act, refreshPet } = usePet(petId);
 
   const [anim, setAnimState] = useState<PetAnimation>('idle');
@@ -189,7 +189,7 @@ export default function PetPlay() {
     prevStage.current = stage;
     if (before === 'egg' && stage && stage !== 'egg') {
       celebrateNow();
-      toast(`${pet.name} hatched! Say hello to your baby ${data?.character.species}.`, 'achievement', 'Welcome to the world');
+      toast(t('play.hatchedToast', { name: pet.name, species: data?.character.species || '' }), 'achievement', t('play.hatchedTitle'));
       void refresh();
       reloadPets?.();
     }
@@ -221,9 +221,9 @@ export default function PetPlay() {
     }
   }, [pet]);
 
-  if (loading && !data) return <PageLoader label="Waking your companion…" />;
+  if (loading && !data) return <PageLoader label={t('play.loading')} />;
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <ErrorBox message="Companion not found." onRetry={reload} />;
+  if (!data) return <ErrorBox message={t('play.notFound')} onRetry={reload} />;
 
   const { habitat, equipped, quests, localHour } = data;
   const character = getCharacter(pet.characterId);
@@ -241,23 +241,23 @@ export default function PetPlay() {
       const res = await act({ action, ...extra });
       if (res.ok) {
         playAnim(ACTION_ANIM[action] || 'happy');
-        triggerFx(action, careGainLabels(action, res, beforeStats));
+        triggerFx(action, careGainLabels(t, action, res, beforeStats));
         if (action === 'water' || action === 'feed' || action === 'play') {
           if (!(action === 'feed' && res.reason === 'full')) markOnboardStep(action);
         }
-        const msg = res.message || label || 'Done!';
+        const msg = res.message || label || t('play.done');
         showBubble(msg);
         const bits: string[] = [];
-        if (res.xpGained) bits.push(`+${res.xpGained} XP`);
-        if (res.coinsGained) bits.push(`+${res.coinsGained} coins`);
-        if (bits.length) toast(`${msg.replace(/^[^.]*\.\s*/, '')} ${bits.join(', ')}`.trim(), 'success');
+        if (res.xpGained) bits.push(t('play.xpGain', { xp: res.xpGained }));
+        if (res.coinsGained) bits.push(t('play.coinsGain', { coins: res.coinsGained }));
+        if (bits.length) toast(`${msg} ${bits.join(', ')}`.trim(), 'success');
         if (res.evolvedTo) {
           celebrateNow();
-          toast(`${pet.name} evolved into the ${res.evolvedTo} stage!`, 'achievement', 'Evolution!');
+          toast(t('play.evolvedToast', { name: pet.name, stage: res.evolvedTo }), 'achievement', t('play.evolutionTitle'));
           reloadPets?.();
         }
         for (const a of res.achievements || []) {
-          toast(`${a.name} — +${a.coins || 0} coins, +${a.xp || 0} XP${a.gems ? `, +${a.gems} gems` : ''}`, 'achievement', 'Achievement unlocked');
+          toast(t('play.achievementToast', { name: a.name, coins: a.coins || 0, xp: a.xp || 0, gems: a.gems ? t('play.gemsSuffix', { gems: a.gems }) : '' }), 'achievement', t('play.achievementTitle'));
         }
         if (action === 'feed' && extra.foodId) {
           setFoods((prev) => prev && prev.map((f) => (f.id === extra.foodId ? { ...f, quantity: f.quantity - 1 } : f)).filter((f) => f.quantity > 0));
@@ -270,8 +270,8 @@ export default function PetPlay() {
         playAnim('idle');
         if (action === 'feed') setFoods(null);
         if (action === 'medicine') setMeds(null);
-        toast(res.message || `${pet.name} cannot do that right now.`, 'info');
-        if (res.reason === 'sleeping') showBubble(res.message || 'Zzz… sleeping.');
+        toast(res.message || t('play.cannotNow', { name: pet.name }), 'info');
+        if (res.reason === 'sleeping') showBubble(res.message || t('play.zzz'));
       }
       return res;
     } catch (err) {
@@ -323,7 +323,7 @@ export default function PetPlay() {
     try {
       const res = await api<any>(`/pets/${petId}/chat`, { body: { message: text } });
       setChatLog((prev) => [...prev.slice(-7), { role: 'pet', content: res.reply }]);
-      setChatProvider(res.provider === 'external' ? 'AI connected' : res.provider === 'safety' ? 'Safety reply' : 'Local persona');
+      setChatProvider(res.provider === 'external' ? t('play.ai.connected') : res.provider === 'safety' ? t('play.ai.safety') : t('play.ai.local'));
       if (res.usage) setChatUsage(res.usage);
       playAnim('happy');
       showBubble(res.reply.length > 90 ? res.reply.slice(0, 90) + '…' : res.reply);
@@ -344,24 +344,24 @@ export default function PetPlay() {
 
   const careButtons: { action: string; label: string; icon: UIGlyphName; tone?: string; onClick?: () => void; active?: boolean }[] = pet.sleeping
     ? [
-        { action: 'wake', label: 'Wake up', icon: 'sun', tone: 'gold' },
-        { action: 'clean-room', label: 'Clean room', icon: 'sparkles' },
-        { action: 'comfort', label: 'Comfort', icon: 'heart' },
+        { action: 'wake', label: t('play.care.wake'), icon: 'sun', tone: 'gold' },
+        { action: 'clean-room', label: t('play.care.cleanRoom'), icon: 'sparkles' },
+        { action: 'comfort', label: t('play.care.comfort'), icon: 'heart' },
       ]
     : [
-        { action: 'feed', label: 'Feed', icon: 'food', tone: 'primary', onClick: openFeed },
-        { action: 'water', label: 'Water', icon: 'water' },
-        { action: 'pet', label: 'Pet', icon: 'paw' },
-        { action: 'hug', label: 'Hug', icon: 'heart' },
-        { action: 'play', label: 'Play together', icon: 'play' },
-        { action: 'train', label: 'Train', icon: 'star' },
-        { action: 'brush', label: 'Brush', icon: 'brush' },
-        { action: 'bathe', label: 'Bathe', icon: 'bath' },
-        { action: 'clean-room', label: 'Clean room', icon: 'sparkles' },
-        { action: 'reward', label: 'Reward', icon: 'gift' },
-        { action: 'comfort', label: 'Comfort', icon: 'heart' },
-        { action: 'medicine', label: 'Medicine', icon: 'health', onClick: openMedicine },
-        { action: 'sleep', label: 'Sleep', icon: 'moon' },
+        { action: 'feed', label: t('play.care.feed'), icon: 'food', tone: 'primary', onClick: openFeed },
+        { action: 'water', label: t('play.care.water'), icon: 'water' },
+        { action: 'pet', label: t('play.care.pet'), icon: 'paw' },
+        { action: 'hug', label: t('play.care.hug'), icon: 'heart' },
+        { action: 'play', label: t('play.care.play'), icon: 'play' },
+        { action: 'train', label: t('play.care.train'), icon: 'star' },
+        { action: 'brush', label: t('play.care.brush'), icon: 'brush' },
+        { action: 'bathe', label: t('play.care.bathe'), icon: 'bath' },
+        { action: 'clean-room', label: t('play.care.cleanRoom'), icon: 'sparkles' },
+        { action: 'reward', label: t('play.care.reward'), icon: 'gift' },
+        { action: 'comfort', label: t('play.care.comfort'), icon: 'heart' },
+        { action: 'medicine', label: t('play.care.medicine'), icon: 'health', onClick: openMedicine },
+        { action: 'sleep', label: t('play.care.sleep'), icon: 'moon' },
       ];
 
   const allOnboardDone = onboardDone.length >= ONBOARD_TASKS.length;
@@ -370,37 +370,46 @@ export default function PetPlay() {
   const ne = data.nextEvolution;
   const evoRows = ne
     ? [
-        { label: 'Age', ok: data.ageHours >= ne.ageH, text: `${data.ageHours.toFixed(1)}h / ${ne.ageH}h` },
-        { label: 'Level', ok: pet.level >= ne.level, text: `Lv ${pet.level} / ${ne.level}` },
-        { label: 'Care score', ok: pet.careScore >= ne.care, text: `${Math.round(pet.careScore)} / ${ne.care}` },
-        ...(ne.friendship !== undefined ? [{ label: 'Friendship', ok: stats.friendship >= ne.friendship, text: `${Math.round(stats.friendship)} / ${ne.friendship}` }] : []),
+        { label: t('play.evo.age'), ok: data.ageHours >= ne.ageH, text: `${data.ageHours.toFixed(1)}h / ${ne.ageH}h` },
+        { label: t('play.evo.level'), ok: pet.level >= ne.level, text: `${t('play.lv', { level: pet.level })} / ${ne.level}` },
+        { label: t('play.evo.careScore'), ok: pet.careScore >= ne.care, text: `${Math.round(pet.careScore)} / ${ne.care}` },
+        ...(ne.friendship !== undefined ? [{ label: t('play.evo.friendship'), ok: stats.friendship >= ne.friendship, text: `${Math.round(stats.friendship)} / ${ne.friendship}` }] : []),
       ]
     : [];
 
   const petAnim: PetAnimation = pet.sleeping ? 'sleep' : anim;
+  const stageLabel = (value: string) => {
+    const key = `play.stage.${value}`;
+    const label = t(key);
+    return label === key ? `${value[0]?.toUpperCase() || ''}${value.slice(1)}` : label;
+  };
+  const stageText = pet.stage === 'egg' ? t('play.stage.egg') : t('play.stage.other', { stage: stageLabel(pet.stage) });
+  const ageText = data.ageHours < 1 ? t('play.justArrived') : t('play.hoursTogether', { hours: data.ageHours.toFixed(1) });
+  const favNames = character.preferredFoods.map((id) => FOODS.find((f) => f.id === id)?.name).filter(Boolean).slice(0, 2) as string[];
+  const favText = favNames.length ? favNames.join(t('play.and')) : t('play.feed.fallbackFoods');
 
   return (
     <div className="pw-page">
       {celebrate && <Confetti count={54} />}
       <PageHeader
-        eyebrow={`Companion room · ${character.name} the ${character.species}`}
+        eyebrow={t('play.header.eyebrow', { character: character.name, species: character.species })}
         title={pet.name}
-        subtitle={`${character.title} · Level ${pet.level} · ${pet.stage === 'egg' ? 'Egg stage' : `${pet.stage[0].toUpperCase()}${pet.stage.slice(1)} stage`} · ${data.ageHours < 1 ? 'Just arrived' : `${data.ageHours.toFixed(1)}h together`}`}
+        subtitle={`${character.title} · ${t('play.levelLabel', { level: pet.level })} · ${stageText} · ${ageText}`}
         actions={
           <>
-            <Pill tone="lav">Lv {pet.level}</Pill>
-            <Pill tone={pet.sleeping ? 'lav' : pet.sick ? 'danger' : 'mint'}>{pet.sleeping ? 'Sleeping' : pet.sick ? 'Unwell' : moodLabel}</Pill>
-            <Link to="/dashboard" className="pw-btn pw-btn-ghost pw-btn-sm"><ArrowLeft size={14} /> Dashboard</Link>
+            <Pill tone="lav">{t('play.lv', { level: pet.level })}</Pill>
+            <Pill tone={pet.sleeping ? 'lav' : pet.sick ? 'danger' : 'mint'}>{pet.sleeping ? t('play.sleeping') : pet.sick ? t('play.unwell') : moodLabel}</Pill>
+            <Link to="/dashboard" className="pw-btn pw-btn-ghost pw-btn-sm"><ArrowLeft size={14} /> {t('play.dashboard')}</Link>
           </>
         }
       />
       <PetSubNav petId={petId} />
 
-      <div className="grid lg:grid-cols-[1.55fr_1fr] gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5 items-start">
         {/* ── Left column: room, care, quick chat ─────────────── */}
-        <div className="space-y-4">
+        <div className="space-y-4 min-w-0">
           {onboard && (
-            <section className="pw-scene-panel p-3 sm:p-4 pw-anim-rise" aria-label="First moments checklist">
+            <section className="pw-scene-panel p-3 sm:p-4 pw-anim-rise" aria-label={t('play.onboard.aria')}>
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-center sm:items-start">
                 <div
                   className="relative w-[92px] h-[92px] rounded-xl grid place-items-center shrink-0 overflow-hidden"
@@ -411,24 +420,24 @@ export default function PetPlay() {
                 <div className="flex-1 min-w-0 w-full">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <p className="pw-eyebrow mb-0.5">First moments</p>
-                      <h2 className="font-display font-semibold text-lg sm:text-xl leading-tight">Three little moments with {pet.name}</h2>
+                      <p className="pw-eyebrow mb-0.5">{t('play.onboard.eyebrow')}</p>
+                      <h2 className="font-display font-semibold text-lg sm:text-xl leading-tight">{t('play.onboard.title', { name: pet.name })}</h2>
                     </div>
                     <span className="pw-chip pw-chip-gold font-pixel">{onboardDone.length}/3</span>
                   </div>
                   {allOnboardDone ? (
                     <div className="mt-3 rounded-lg p-3" style={{ background: 'rgba(111, 231, 200, 0.12)', border: '2px solid rgba(111, 231, 200, 0.42)' }}>
                       <p className="font-display font-semibold text-lg flex items-center gap-2">
-                        <PixelGlyph name="sparkles" size={18} /> {pet.name} is glowing!
+                        <PixelGlyph name="sparkles" size={18} /> {t('play.onboard.glow', { name: pet.name })}
                       </p>
-                      <p className="text-sm pw-muted mt-1">You gave water, a snack and playtime. Every little moment builds your friendship.</p>
+                      <p className="text-sm pw-muted mt-1">{t('play.onboard.doneDesc')}</p>
                       <button className="pw-btn pw-btn-sm mt-3" onClick={finishOnboarding}>
-                        Let’s explore <PixelGlyph name="play" size={14} accent="#fff" />
+                        {t('play.onboard.explore')} <PixelGlyph name="play" size={14} accent="#fff" />
                       </button>
                     </div>
                   ) : (
                     <>
-                      <div className="grid sm:grid-cols-3 gap-2 mt-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
                         {ONBOARD_TASKS.map((task) => {
                           const done = onboardDone.includes(task.id);
                           const available = pet.stage !== 'egg' && !pet.sleeping && !busy;
@@ -444,9 +453,9 @@ export default function PetPlay() {
                                 boxShadow: done ? 'none' : '0 3px 0 var(--pixel-shadow)',
                               }}
                               onClick={() => {
-                                if (task.id === 'water') void runAction('water', {}, 'Water');
+                                if (task.id === 'water') void runAction('water', {}, t('play.care.water'));
                                 else if (task.id === 'feed') openFeed();
-                                else void runAction('play', {}, 'Play together');
+                                else void runAction('play', {}, t('play.care.play'));
                               }}
                             >
                               <span
@@ -456,8 +465,8 @@ export default function PetPlay() {
                                 <PixelGlyph name={done ? 'check' : task.glyph} size={17} />
                               </span>
                               <span className="min-w-0">
-                                <span className={`block text-xs font-extrabold ${done ? 'line-through opacity-70' : ''}`}>{task.title}</span>
-                                <span className="block text-[11px] pw-muted leading-tight">{done ? 'Done!' : task.short}</span>
+                                <span className={`block text-xs font-extrabold ${done ? 'line-through' : ''}`}>{t(`play.onboard.${task.id}.title`)}</span>
+                                <span className="block text-[11px] pw-muted leading-tight">{done ? t('play.onboard.done') : t(`play.onboard.${task.id}.short`)}</span>
                               </span>
                             </button>
                           );
@@ -467,13 +476,13 @@ export default function PetPlay() {
                         <p className="text-xs pw-muted flex items-center gap-1.5">
                           <PixelGlyph name="sparkles" size={14} />
                           {pet.stage === 'egg'
-                            ? 'Your egg hatches in about 20 seconds — these moments unlock right after.'
+                            ? t('play.onboard.eggHint')
                             : pet.sleeping
-                              ? `${pet.name} is asleep. Wake up first, then try the three moments.`
-                              : activeTask?.hint}
+                              ? t('play.onboard.sleepHint', { name: pet.name })
+                              : activeTask ? t(`play.onboard.${activeTask.id}.hint`) : ''}
                         </p>
                         <button className="pw-btn pw-btn-ghost pw-btn-sm shrink-0" onClick={finishOnboarding}>
-                          Skip tour
+                          {t('play.onboard.skip')}
                         </button>
                       </div>
                     </>
@@ -493,10 +502,10 @@ export default function PetPlay() {
                 <>
                   <div className="absolute top-3 left-3 z-10 flex flex-wrap gap-1.5">
                     <span className="pw-chip !bg-[rgba(10,7,26,.55)] !text-white backdrop-blur">
-                      {pet.sleeping ? <Moon size={12} /> : <Heart size={12} />} {pet.sleeping ? 'Sleeping' : moodLabel}
+                      {pet.sleeping ? <Moon size={12} /> : <Heart size={12} />} {pet.sleeping ? t('play.sleeping') : moodLabel}
                     </span>
-                    {pet.sick && <span className="pw-chip pw-chip-danger">Unwell</span>}
-                    {night && !pet.sleeping && <span className="pw-chip !bg-[rgba(10,7,26,.55)] !text-white backdrop-blur"><Moon size={12} /> Night time</span>}
+                    {pet.sick && <span className="pw-chip pw-chip-danger">{t('play.unwell')}</span>}
+                    {night && !pet.sleeping && <span className="pw-chip !bg-[rgba(10,7,26,.55)] !text-white backdrop-blur"><Moon size={12} /> {t('play.night')}</span>}
                   </div>
                   <div className="absolute top-3 right-3 z-10">
                     <span className="pw-chip !bg-[rgba(10,7,26,.55)] !text-white backdrop-blur">{character.ability.name}</span>
@@ -504,11 +513,11 @@ export default function PetPlay() {
                   <CareFx burst={fx} />
                   {pet.stage === 'egg' && (
                     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-center p-4" style={{ background: 'rgba(10,7,26,0.45)' }}>
-                      <ProgressRing value={eggSecondsLeft <= 0 ? 100 : Math.max(0, Math.min(100, 100 - (eggSecondsLeft / 20) * 100))} size={86} color="var(--gold)" label="Egg hatching progress">
+                      <ProgressRing value={eggSecondsLeft <= 0 ? 100 : Math.max(0, Math.min(100, 100 - (eggSecondsLeft / 20) * 100))} size={86} color="var(--gold)" label={t('play.egg.progress')}>
                         <span className="font-display font-semibold text-2xl text-white">{eggSecondsLeft <= 0 ? '!' : `${eggSecondsLeft}s`}</span>
                       </ProgressRing>
-                      <p className="mt-3 font-bold text-white drop-shadow">Your egg is keeping warm…</p>
-                      <p className="text-xs text-white/80 mt-1">It hatches automatically in about 20 seconds. Stay close!</p>
+                      <p className="mt-3 font-bold text-white drop-shadow">{t('play.egg.keeping')}</p>
+                      <p className="text-xs text-white/80 mt-1">{t('play.egg.desc')}</p>
                     </div>
                   )}
                   {bubble && pet.stage !== 'egg' && (
@@ -541,11 +550,11 @@ export default function PetPlay() {
           {/* Care actions */}
           <div className="pw-card p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="font-display font-semibold text-xl">Care for {pet.name}</h2>
-              {pet.sleeping && <span className="pw-chip pw-chip-lav"><Moon size={12} /> Sleeping — wake them for most actions</span>}
+              <h2 className="font-display font-semibold text-xl">{t('play.care.title', { name: pet.name })}</h2>
+              {pet.sleeping && <span className="pw-chip pw-chip-lav"><Moon size={12} /> {t('play.care.sleepChip')}</span>}
             </div>
             {pet.stage === 'egg' ? (
-              <p className="pw-muted text-sm">Your egg will hatch in about {eggSecondsLeft}s. Care actions unlock right after hatching.</p>
+              <p className="pw-muted text-sm">{t('play.care.eggLocked', { seconds: eggSecondsLeft })}</p>
             ) : (
               <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-5 gap-2">
                 {careButtons.map((b) => {
@@ -578,11 +587,11 @@ export default function PetPlay() {
             )}
             {pet.stage !== 'egg' && (
               <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t text-xs" style={{ borderColor: 'var(--border)' }}>
-                <Link to="/arcade" className="pw-chip hover:border-[var(--lav)]"><Gamepad2 size={12} /> Play a mini-game</Link>
-                <Link to={`/play/${petId}/health`} className="pw-chip hover:border-[var(--lav)]">Health center</Link>
-                <Link to={`/play/${petId}/habitat`} className="pw-chip hover:border-[var(--lav)]">Decorate room</Link>
-                <Link to={`/play/${petId}/evolution`} className="pw-chip hover:border-[var(--lav)]"><Sparkles size={12} /> Evolution</Link>
-                <span className="pw-chip"><Utensils size={12} /> {FOODS.length} foods in the world</span>
+                <Link to="/arcade" className="pw-chip hover:border-[var(--lav)]"><Gamepad2 size={12} /> {t('play.link.miniGame')}</Link>
+                <Link to={`/play/${petId}/health`} className="pw-chip hover:border-[var(--lav)]">{t('play.link.health')}</Link>
+                <Link to={`/play/${petId}/habitat`} className="pw-chip hover:border-[var(--lav)]">{t('play.link.decorate')}</Link>
+                <Link to={`/play/${petId}/evolution`} className="pw-chip hover:border-[var(--lav)]"><Sparkles size={12} /> {t('play.link.evolution')}</Link>
+                <span className="pw-chip"><Utensils size={12} /> {t('play.link.foodsWorld', { count: FOODS.length })}</span>
               </div>
             )}
           </div>
@@ -591,13 +600,13 @@ export default function PetPlay() {
           {pet.stage !== 'egg' && (
             <div className="pw-card p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="font-display font-semibold text-xl flex items-center gap-2"><MessageCircle size={19} className="text-[var(--pink)]" /> Say hello to {pet.name}</h2>
+                <h2 className="font-display font-semibold text-xl flex items-center gap-2"><MessageCircle size={19} className="text-[var(--pink)]" /> {t('play.chat.title', { name: pet.name })}</h2>
                 <Link to={`/play/${petId}/chat`} className="text-xs font-extrabold text-[var(--lav)] hover:underline inline-flex items-center gap-1">
-                  Open full chat <ArrowRight size={12} />
+                  {t('play.chat.open')} <ArrowRight size={12} />
                 </Link>
               </div>
               <div className="space-y-2 mb-3 max-h-[190px] overflow-y-auto pr-1">
-                {chatLog.length === 0 && <p className="text-sm pw-muted">Ask how {pet.name} is feeling, or tell them something about your day. {character.name} answers in their own voice.</p>}
+                {chatLog.length === 0 && <p className="text-sm pw-muted">{t('play.chat.empty', { name: pet.name, character: character.name })}</p>}
                 {chatLog.slice(-4).map((m, i) => (
                   <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                     <div
@@ -608,7 +617,7 @@ export default function PetPlay() {
                     </div>
                   </div>
                 ))}
-                {chatBusy && <p className="text-xs pw-faint flex items-center gap-1.5"><Spinner size={12} /> {pet.name} is thinking…</p>}
+                {chatBusy && <p className="text-xs pw-faint flex items-center gap-1.5"><Spinner size={12} /> {t('play.chat.thinking', { name: pet.name })}</p>}
               </div>
               <form
                 className="flex gap-2"
@@ -617,49 +626,49 @@ export default function PetPlay() {
                   void sendQuickChat();
                 }}
               >
-                <label className="sr-only" htmlFor="quick-chat">Message {pet.name}</label>
-                <input id="quick-chat" className="pw-input flex-1" value={chatInput} onChange={(e) => setChatInput(e.target.value)} maxLength={1000} placeholder={`Message ${pet.name}…`} disabled={chatBusy} />
-                <button className="pw-btn !px-4" type="submit" disabled={chatBusy || !chatInput.trim()} aria-label="Send message">
+                <label className="sr-only" htmlFor="quick-chat">{t('play.chat.messageLabel', { name: pet.name })}</label>
+                <input id="quick-chat" className="pw-input flex-1" value={chatInput} onChange={(e) => setChatInput(e.target.value)} maxLength={1000} placeholder={t('play.chat.placeholder', { name: pet.name })} disabled={chatBusy} />
+                <button className="pw-btn !px-4" type="submit" disabled={chatBusy || !chatInput.trim()} aria-label={t('play.chat.send')}>
                   {chatBusy ? <Spinner size={16} /> : <Send size={16} />}
                 </button>
               </form>
               <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] pw-faint">
                 {chatProvider && <span className="pw-chip !text-[10px]">{chatProvider}</span>}
-                {chatUsage && <span>{chatUsage.used}/{chatUsage.limit} messages today</span>}
-                <span>· {pet.name} is an AI character, not a human.</span>
+                {chatUsage && <span>{t('play.chat.usage', { used: chatUsage.used, limit: chatUsage.limit })}</span>}
+                <span>{t('play.chat.aiNote', { name: pet.name })}</span>
               </div>
             </div>
           )}
         </div>
 
         {/* ── Right column: status, evolution, quests ─────────── */}
-        <div className="space-y-4">
+        <div className="space-y-4 min-w-0">
           <div className="pw-card p-4 sm:p-5">
-            <h2 className="font-display font-semibold text-xl mb-3">Needs</h2>
+            <h2 className="font-display font-semibold text-xl mb-3">{t('play.needs.title')}</h2>
             {pet.stage === 'egg' ? (
-              <p className="text-sm pw-muted">Needs appear after hatching. The egg needs only time and a little patience.</p>
+              <p className="text-sm pw-muted">{t('play.needs.egg')}</p>
             ) : (
               <>
                 <div className="space-y-3">
-                  <StatBar label="Hunger" value={stats.hunger} color="var(--coral)" icon={<Utensils size={12} />} hint={stats.hunger < 35 ? 'Time for a snack.' : undefined} />
-                  <StatBar label="Thirst" value={stats.thirst} color="var(--sky)" icon={<Droplets size={12} />} hint={stats.thirst < 35 ? 'Needs fresh water.' : undefined} />
-                  <StatBar label="Happiness" value={stats.happiness} color="var(--pink)" icon={<Heart size={12} />} />
-                  <StatBar label="Energy" value={stats.energy} color="var(--gold)" icon={<Sparkles size={12} />} />
-                  <StatBar label="Health" value={stats.health} color="var(--mint)" icon={<Heart size={12} />} hint={pet.sick ? 'Unwell — Care Drops or rest will help.' : undefined} />
-                  <StatBar label="Hygiene" value={stats.hygiene} color="var(--lav)" icon={<ShowerHead size={12} />} />
+                  <StatBar label={t('play.needs.hunger')} value={stats.hunger} color="var(--coral)" icon={<Utensils size={12} />} hint={stats.hunger < 35 ? t('play.hint.snack') : undefined} />
+                  <StatBar label={t('play.needs.thirst')} value={stats.thirst} color="var(--sky)" icon={<Droplets size={12} />} hint={stats.thirst < 35 ? t('play.hint.water') : undefined} />
+                  <StatBar label={t('play.needs.happiness')} value={stats.happiness} color="var(--pink)" icon={<Heart size={12} />} />
+                  <StatBar label={t('play.needs.energy')} value={stats.energy} color="var(--gold)" icon={<Sparkles size={12} />} />
+                  <StatBar label={t('play.needs.health')} value={stats.health} color="var(--mint)" icon={<Heart size={12} />} hint={pet.sick ? t('play.hint.sick') : undefined} />
+                  <StatBar label={t('play.needs.hygiene')} value={stats.hygiene} color="var(--lav)" icon={<ShowerHead size={12} />} />
                 </div>
                 <hr className="pw-divider" />
                 <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                  <StatBar compact label="Friendship" value={stats.friendship} color="var(--pink)" />
-                  <StatBar compact label="Intelligence" value={stats.intelligence} color="var(--sky)" />
-                  <StatBar compact label="Discipline" value={stats.discipline} color="var(--lav)" />
+                  <StatBar compact label={t('play.needs.friendship')} value={stats.friendship} color="var(--pink)" />
+                  <StatBar compact label={t('play.needs.intelligence')} value={stats.intelligence} color="var(--sky)" />
+                  <StatBar compact label={t('play.needs.discipline')} value={stats.discipline} color="var(--lav)" />
                   <div>
-                    <p className="text-[10px] pw-faint font-bold mb-1">Care score</p>
+                    <p className="text-[10px] pw-faint font-bold mb-1">{t('play.needs.careScore')}</p>
                     <p className="font-display font-semibold text-lg leading-none">{Math.round(pet.careScore)}<span className="text-xs pw-faint">/100</span></p>
                   </div>
                 </div>
                 {pet.sleeping && (
-                  <p className="mt-3 text-xs pw-muted flex items-center gap-1.5"><Moon size={13} /> {pet.name} is asleep{pet.wakeUntil ? ` — wakes automatically around ${new Date(pet.wakeUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}.</p>
+                  <p className="mt-3 text-xs pw-muted flex items-center gap-1.5"><Moon size={13} /> {pet.wakeUntil ? t('play.asleepWithWake', { name: pet.name, time: new Date(pet.wakeUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : t('play.asleep', { name: pet.name })}</p>
                 )}
               </>
             )}
@@ -667,23 +676,23 @@ export default function PetPlay() {
 
           {warnings.length > 0 && pet.stage !== 'egg' && (
             <div className="pw-card p-4" style={{ borderColor: 'rgba(255,209,102,.4)' }}>
-              <p className="font-bold text-sm mb-1.5">Gentle reminders</p>
+              <p className="font-bold text-sm mb-1.5">{t('play.reminders.title')}</p>
               <div className="flex flex-wrap gap-1.5">
                 {warnings.map((w: any) => (
                   <Pill key={w.key} tone={w.severity === 'critical' ? 'danger' : 'gold'} className="!text-[11px]">
-                    {pet.name} {WARNING_TEXT[w.key] || w.key}
+                    {pet.name} {WARNING_KEYS[w.key] ? t(WARNING_KEYS[w.key]) : w.key}
                   </Pill>
                 ))}
               </div>
-              <p className="text-xs pw-muted mt-2">Needs have safe floors. Nothing bad happens if you take a break.</p>
+              <p className="text-xs pw-muted mt-2">{t('play.reminders.note')}</p>
             </div>
           )}
 
           {pet.stage !== 'egg' && ne && (
             <div className="pw-card p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="font-display font-semibold text-xl capitalize">Next: {ne.to} stage</h2>
-                <Link to={`/play/${petId}/evolution`} className="text-xs font-extrabold text-[var(--lav)] hover:underline">Details</Link>
+                <h2 className="font-display font-semibold text-xl capitalize">{t('play.next.title', { stage: stageLabel(ne.to) })}</h2>
+                <Link to={`/play/${petId}/evolution`} className="text-xs font-extrabold text-[var(--lav)] hover:underline">{t('play.details')}</Link>
               </div>
               <div className="space-y-2">
                 {evoRows.map((r) => (
@@ -696,14 +705,14 @@ export default function PetPlay() {
                   </div>
                 ))}
               </div>
-              <p className="text-xs pw-muted mt-3">At the adult stage, your care and affinities pick one of {character.name}’s three adult branches.</p>
+              <p className="text-xs pw-muted mt-3">{t('play.evo.note', { character: character.name })}</p>
             </div>
           )}
 
           <div className="pw-card p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="font-display font-semibold text-xl">Today’s quests</h2>
-              <Link to="/quests" className="text-xs font-extrabold text-[var(--lav)] hover:underline">See all</Link>
+              <h2 className="font-display font-semibold text-xl">{t('play.quests.title')}</h2>
+              <Link to="/quests" className="text-xs font-extrabold text-[var(--lav)] hover:underline">{t('play.quests.seeAll')}</Link>
             </div>
             <div className="space-y-2.5">
               {quests.slice(0, 4).map((q: any) => (
@@ -719,30 +728,30 @@ export default function PetPlay() {
           </div>
 
           <div className="pw-card p-4 sm:p-5">
-            <h2 className="font-display font-semibold text-xl mb-2 flex items-center gap-2"><Sparkles size={17} className="text-[var(--gold)]" /> {character.name}’s ability</h2>
+            <h2 className="font-display font-semibold text-xl mb-2 flex items-center gap-2"><Sparkles size={17} className="text-[var(--gold)]" /> {t('play.ability.title', { character: character.name })}</h2>
             <p className="font-bold text-sm">{character.ability.name}</p>
             <p className="pw-muted text-sm mt-1">{character.ability.description}</p>
-            <p className="text-xs pw-faint mt-3">Sleeps {character.sleep.start}:00–{character.sleep.end}:00 {character.sleep.nocturnal ? '(nocturnal)' : ''}</p>
+            <p className="text-xs pw-faint mt-3">{t(character.sleep.nocturnal ? 'play.ability.sleepsNocturnal' : 'play.ability.sleeps', { start: character.sleep.start, end: character.sleep.end })}</p>
           </div>
         </div>
       </div>
 
       {/* ── Feed modal ─────────────────────────────────────────── */}
-      <Modal open={feedOpen} onClose={() => setFeedOpen(false)} title={`Feed ${pet.name}`} wide>
+      <Modal open={feedOpen} onClose={() => setFeedOpen(false)} title={t('play.feed.title', { name: pet.name })} wide>
         {feedErr ? (
           <ErrorBox message={feedErr} onRetry={() => void loadFoods()} />
         ) : foods === null ? (
-          <PageLoader label="Opening your food bag…" />
+          <PageLoader label={t('play.bag.loading')} />
         ) : foods.length === 0 ? (
           <div className="text-center py-6">
-            <p className="font-bold">Your food bag is empty.</p>
-            <p className="pw-muted text-sm mt-1">Buy fruit, meals and treats in the food shop.</p>
-            <Link to="/shop/food" className="pw-btn mt-4" onClick={() => setFeedOpen(false)}>Go to food shop</Link>
+            <p className="font-bold">{t('play.bag.empty')}</p>
+            <p className="pw-muted text-sm mt-1">{t('play.bag.emptyDesc')}</p>
+            <Link to="/shop/food" className="pw-btn mt-4" onClick={() => setFeedOpen(false)}>{t('play.bag.goShop')}</Link>
           </div>
         ) : (
           <>
-            <p className="pw-muted text-sm mb-3">Choose food from your bag. {character.name} loves {character.preferredFoods.map((id) => FOODS.find((f) => f.id === id)?.name).filter(Boolean).slice(0, 2).join(' and ') || 'a variety of dishes'}.</p>
-            <div className="grid sm:grid-cols-2 gap-2.5 max-h-[55vh] overflow-y-auto pr-1">
+            <p className="pw-muted text-sm mb-3">{t('play.feed.choose', { character: character.name, foods: favText })}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[55vh] overflow-y-auto pr-1">
               {foods.map((f: any) => {
                 const fav = character.preferredFoods.includes(f.id);
                 return (
@@ -752,14 +761,14 @@ export default function PetPlay() {
                     disabled={!!busy}
                     onClick={() => {
                       setFeedOpen(false);
-                      void runAction('feed', { foodId: f.id }, `Ate ${f.name}`);
+                      void runAction('feed', { foodId: f.id }, t('play.ate', { food: f.name }));
                     }}
                   >
                     <PixelIcon icon={f.icon} palette={f.palette} size={40} title={f.name} />
                     <span className="flex-1 min-w-0">
-                      <span className="font-bold text-sm flex items-center gap-1.5">{f.name} {fav && <Pill tone="pink" className="!text-[10px] !px-1.5">Favorite</Pill>}</span>
+                      <span className="font-bold text-sm flex items-center gap-1.5">{f.name} {fav && <Pill tone="pink" className="!text-[10px] !px-1.5">{t('play.favorite')}</Pill>}</span>
                       <span className="text-[11px] pw-muted block mt-0.5">
-                        +{f.hunger} hunger · +{f.happiness} happy{f.thirst ? ` · +${f.thirst} thirst` : ''}{f.health ? ` · ${f.health > 0 ? '+' : ''}${f.health} health` : ''}
+                        {t('play.feed.stats', { hunger: f.hunger, happiness: f.happiness })}{f.thirst ? t('play.feed.thirst', { thirst: f.thirst }) : ''}{f.health ? t('play.feed.health', { sign: f.health > 0 ? '+' : '', health: f.health }) : ''}
                       </span>
                     </span>
                     <span className="pw-chip shrink-0">×{f.quantity}</span>
@@ -772,16 +781,16 @@ export default function PetPlay() {
       </Modal>
 
       {/* ── Medicine modal ─────────────────────────────────────── */}
-      <Modal open={medOpen} onClose={() => setMedOpen(false)} title={`Medicine for ${pet.name}`}>
+      <Modal open={medOpen} onClose={() => setMedOpen(false)} title={t('play.med.title', { name: pet.name })}>
         {medErr ? (
           <ErrorBox message={medErr} onRetry={() => void loadMeds()} />
         ) : meds === null ? (
-          <PageLoader label="Checking your bag…" />
+          <PageLoader label={t('play.med.loading')} />
         ) : meds.length === 0 ? (
           <div className="text-center py-4">
-            <p className="font-bold">No medicine in your bag.</p>
-            <p className="pw-muted text-sm mt-1">Care Drops cure a mild illness. Sunny Vitamins give health a small boost. Rest and good care also help.</p>
-            <Link to="/shop/medicine" className="pw-btn mt-4" onClick={() => setMedOpen(false)}>Visit the pharmacy</Link>
+            <p className="font-bold">{t('play.med.empty')}</p>
+            <p className="pw-muted text-sm mt-1">{t('play.med.emptyDesc')}</p>
+            <Link to="/shop/medicine" className="pw-btn mt-4" onClick={() => setMedOpen(false)}>{t('play.med.go')}</Link>
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -792,7 +801,7 @@ export default function PetPlay() {
                 disabled={!!busy}
                 onClick={() => {
                   setMedOpen(false);
-                  void runAction('medicine', { itemId: m.id }, m.id === 'vitamins' ? 'Took Sunny Vitamins' : 'Took Care Drops');
+                  void runAction('medicine', { itemId: m.id }, m.id === 'vitamins' ? t('play.med.tookVitamins') : t('play.med.tookDrops'));
                 }}
               >
                 <PixelIcon icon={m.icon} palette={m.palette} size={38} title={m.name} />
@@ -803,7 +812,7 @@ export default function PetPlay() {
                 <span className="pw-chip">×{m.quantity}</span>
               </button>
             ))}
-            {!pet.sick && <p className="text-xs pw-muted">Your companion does not seem sick right now. Vitamins still give a small health boost.</p>}
+            {!pet.sick && <p className="text-xs pw-muted">{t('play.med.notSick')}</p>}
           </div>
         )}
       </Modal>

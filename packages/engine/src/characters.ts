@@ -1,4 +1,6 @@
 import type { CharacterConfig, CoreStats } from './types';
+import { getEngineLocale, localizedArray, localizedRecord } from './locale';
+import { localizeCharacterData } from './localizeCharacters';
 
 const stats = (p: Partial<CoreStats> = {}): CoreStats => ({
   hunger: 80,
@@ -31,7 +33,7 @@ const mods = (p: Partial<CharacterConfig['modifiers']> = {}): CharacterConfig['m
  * the shared engine reads these values and never hardcodes per-character logic
  * beyond small ability hooks keyed by ability id.
  */
-export const CHARACTERS: CharacterConfig[] = [
+const RAW_CHARACTERS: CharacterConfig[] = [
   {
     id: 'fixo',
     name: 'Fixo',
@@ -538,14 +540,26 @@ export const CHARACTERS: CharacterConfig[] = [
   },
 ];
 
-export const CHARACTER_MAP: Record<string, CharacterConfig> = Object.fromEntries(
-  CHARACTERS.map((c) => [c.id, c]),
+const RAW_CHARACTER_MAP: Record<string, CharacterConfig> = Object.fromEntries(
+  RAW_CHARACTERS.map((c) => [c.id, c]),
 );
+
+/** Localize a character by object or id. Uses the active engine locale when omitted. */
+export function localizeCharacter(characterOrId: CharacterConfig | string, locale?: string): CharacterConfig {
+  const raw = typeof characterOrId === 'string' ? RAW_CHARACTER_MAP[characterOrId] : characterOrId;
+  if (!raw) throw new Error(`Unknown character: ${characterOrId}`);
+  return localizeCharacterData(raw, locale);
+}
+
+export const CHARACTERS: CharacterConfig[] = localizedArray(RAW_CHARACTERS, (c) => localizeCharacterData(c));
+
+export const CHARACTER_MAP: Record<string, CharacterConfig> = localizedRecord(RAW_CHARACTER_MAP, (c) => localizeCharacterData(c));
 
 export function getCharacter(id: string): CharacterConfig {
   const c = CHARACTER_MAP[id];
   if (!c) throw new Error(`Unknown character: ${id}`);
-  return c;
+  // The record proxy already localizes; this also guards direct raw lookups.
+  return getEngineLocale() === 'en' ? c : localizeCharacter(c);
 }
 
-export const STARTER_CHARACTER_IDS = CHARACTERS.filter((c) => c.unlock.type === 'starter').map((c) => c.id);
+export const STARTER_CHARACTER_IDS = RAW_CHARACTERS.filter((c) => c.unlock.type === 'starter').map((c) => c.id);

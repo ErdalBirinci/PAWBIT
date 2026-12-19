@@ -15,8 +15,19 @@ export class ApiError extends Error {
   }
 }
 
+import { normalizeLocale, translate, type Locale } from './i18n';
+
 export const API_BASE: string = (import.meta as any).env?.VITE_API_BASE || '';
 const BASE = API_BASE;
+
+function uiLocale(): Locale {
+  try {
+    const raw = (typeof localStorage !== 'undefined' && localStorage.getItem('pawbit-locale')) || (typeof navigator !== 'undefined' ? navigator.language : '') || 'en';
+    return normalizeLocale(raw);
+  } catch {
+    return 'en';
+  }
+}
 
 export interface ApiOptions {
   method?: string;
@@ -29,6 +40,9 @@ export interface ApiOptions {
 
 export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...(opts.headers || {}) };
+  const locale = uiLocale();
+  headers['X-Pawbit-Locale'] = locale;
+  headers['Accept-Language'] = locale;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
 
@@ -43,7 +57,15 @@ export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise
     });
   } catch (err: any) {
     if (err?.name === 'AbortError') throw err;
-    throw new ApiError(0, 'Cannot reach the PAWBIT server. Check your connection and try again.', 'network');
+    const offline: Record<string, string> = {
+      en: 'Cannot reach the PAWBIT server. Check your connection and try again.',
+      fi: 'PAWBIT-palvelimeen ei saada yhteyttä. Tarkista verkkoyhteytesi ja yritä uudelleen.',
+      tr: 'PAWBIT sunucusuna ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.',
+      de: 'Der PAWBIT-Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.',
+      fr: 'Impossible de joindre le serveur PAWBIT. Vérifiez votre connexion et réessayez.',
+      es: 'No se puede conectar con el servidor de PAWBIT. Comprueba tu conexión e inténtalo de nuevo.',
+    };
+    throw new ApiError(0, offline[locale] || offline.en, 'network');
   }
 
   const text = await res.text();
@@ -56,7 +78,7 @@ export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise
     }
   }
   if (!res.ok) {
-    const message = (data && (data.error || data.message)) || `Request failed (${res.status})`;
+    const message = (data && (data.error || data.message)) || translate(uiLocale(), 'api.requestFailed', { status: res.status });
     throw new ApiError(res.status, message, data?.code || 'error', data);
   }
   return data as T;
@@ -65,7 +87,7 @@ export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   if (err instanceof Error) return err.message;
-  return 'Something went wrong. Please try again.';
+  return translate(uiLocale(), 'api.genericError');
 }
 
 export function isApiError(err: unknown): err is ApiError {

@@ -47,18 +47,18 @@
   --border-strong: rgba(36, 26, 51, 0.24);
   --text: #241a33;
   --muted: #65578a;
-  --faint: #8b7fa8;
+  --faint: #6e638c;
   --primary: #6b4ce6;
   --primary-2: #f0629a;
-  --lav: #6b4ce6;
-  --pink: #f0629a;
-  --mint: #1fa98a;
-  --gold: #d9931a;
-  --coral: #e8574a;
-  --sky: #2c9cd6;
-  --danger: #d8434f;
-  --ok: #1fa98a;
-  --warn: #c7860f;
+  --lav: #5a3dd6;
+  --pink: #b3235f;
+  --mint: #0b705b;
+  --gold: #8a5a00;
+  --coral: #b23a2f;
+  --sky: #1a6aa0;
+  --danger: #a32c37;
+  --ok: #0b705b;
+  --warn: #8a5a00;
   --shadow: 0 18px 50px -20px rgba(64, 40, 110, 0.3);
   --shadow-soft: 0 8px 26px -14px rgba(64, 40, 110, 0.25);
   --glow: 0 0 36px -10px rgba(139, 108, 255, 0.4);
@@ -540,8 +540,8 @@ canvas.pixel {
   100% { background-position: 200% 0; }
 }
 @keyframes pw-rise {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { transform: translateY(18px); }
+  to { transform: translateY(0); }
 }
 @keyframes pw-confetti-fall {
   0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
@@ -1099,8 +1099,7 @@ canvas.pixel {
   box-shadow: 6px 6px 0 var(--pixel-shadow);
 }
 .pw-sticker-locked {
-  filter: saturate(0.35);
-  opacity: 0.72;
+  border-style: dashed;
 }
 .pw-sticker-shine::after {
   content: '';

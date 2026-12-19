@@ -1,6 +1,9 @@
 import { getCharacter } from './characters';
 import { getFood } from './foods';
 import { getGame } from './games';
+import { getEngineLocale, normalizeEngineLocale } from './locale';
+import { localizeFood, localizeGame } from './localizeCatalog';
+import { simText } from './locales/simulation';
 import { HOUR_MS, MINUTE_MS, levelFromXp, progressEvolution } from './progression';
 import type {
   ActionOutcome,
@@ -494,7 +497,10 @@ export function applyAction(
   action: CareAction,
   payload: ActionPayload,
   ctx: CareContext,
+  localeInput?: string,
 ): ActionOutcome {
+  const locale = normalizeEngineLocale(localeInput ?? getEngineLocale());
+  const tr = (key: string, vars?: Record<string, string | number>) => simText(locale, key, vars);
   const character = getCharacter(input.characterId);
   let pet = simulate(input, ctx);
   const now = ctx.now;
@@ -507,19 +513,19 @@ export function applyAction(
         pet.hatchAt = null;
         pet.lastEvolutionAt = now;
         pet.stats.happiness = clamp(pet.stats.happiness + 6);
-        return outcome(pet, { ok: true, message: `${name} hatched! Hello, little friend!`, hatched: true, evolvedTo: 'baby', careDelta: 2 });
+        return outcome(pet, { ok: true, message: tr('action.hatched', { name }), hatched: true, evolvedTo: 'baby', careDelta: 2 });
       }
-      return outcome(pet, { ok: false, reason: 'not-ready', message: `${name}'s egg is still wobbling. It will hatch very soon!` });
+      return outcome(pet, { ok: false, reason: 'not-ready', message: tr('action.eggNotReady', { name }) });
     }
-    return outcome(pet, { ok: false, reason: 'egg', message: `${name} is still an egg. Wait for it to hatch!` });
+    return outcome(pet, { ok: false, reason: 'egg', message: tr('action.stillEgg', { name }) });
   }
 
   if (action === 'hatch') {
-    return outcome(pet, { ok: false, reason: 'already-hatched', message: `${name} has already hatched.` });
+    return outcome(pet, { ok: false, reason: 'already-hatched', message: tr('action.alreadyHatched', { name }) });
   }
 
   if (pet.sleeping && ACTIONS_REQUIRING_AWAKE.includes(action)) {
-    return outcome(pet, { ok: false, reason: 'sleeping', message: `Shhh… ${name} is sleeping. Wake them first, or let them rest.` });
+    return outcome(pet, { ok: false, reason: 'sleeping', message: tr('action.sleeping', { name }) });
   }
 
   const s = pet.stats;
@@ -561,18 +567,18 @@ export function applyAction(
   switch (action) {
     case 'feed': {
       const food = payload.foodId ? getFood(payload.foodId) : undefined;
-      if (!food) return outcome(pet, { ok: false, reason: 'no-food', message: 'That food is not in your bag.' });
+      if (!food) return outcome(pet, { ok: false, reason: 'no-food', message: tr('action.noFood') });
       if (s.hunger >= 96) {
         s.health = clamp(s.health - 3);
         s.happiness = clamp(s.happiness - 4);
-        message = `${name} is much too full and feels a little uncomfortable. Let's wait before the next snack.`;
+        message = tr('action.tooFull', { name });
         reaction = 'full';
         return finish(true, 'full');
       }
       if (s.hunger >= 92) {
         s.health = clamp(s.health - 4);
         s.happiness = clamp(s.happiness - 4);
-        message = `${name} ate a little too much and now has a tummy ache. A short rest will help.`;
+        message = tr('action.overfed', { name });
         reaction = 'full';
         careDelta = -1;
         return finish(true, 'overfed');
@@ -595,9 +601,10 @@ export function applyAction(
       pet.todayGood += 0.2;
       reaction = favorite ? 'love' : disliked ? 'dislike' : 'like';
       careDelta = 1;
-      if (favorite) message = `${name} loves ${food.name}! That was a perfect choice.`;
-      else if (disliked) message = `${name} nibbles ${food.name} politely but makes a funny face. Not a favorite.`;
-      else message = `${name} happily eats the ${food.name}.`;
+      const foodName = localizeFood(food, locale).name;
+      if (favorite) message = tr('action.lovedFood', { name, food: foodName });
+      else if (disliked) message = tr('action.dislikedFood', { name, food: foodName });
+      else message = tr('action.ateFood', { name, food: foodName });
       break;
     }
     case 'water': {
@@ -609,7 +616,7 @@ export function applyAction(
       pet.careCounts.water = (pet.careCounts.water || 0) + 1;
       pet.totalCareActions += 1;
       careDelta = 0.5;
-      message = `${name} takes a cool, refreshing drink.`;
+      message = tr('action.water', { name });
       reaction = 'like';
       break;
     }
@@ -624,7 +631,7 @@ export function applyAction(
       pet.careCounts.bathe = (pet.careCounts.bathe || 0) + 1;
       pet.totalCareActions += 1;
       careDelta = 1;
-      message = `${name} is squeaky clean and smells like fresh bubbles!`;
+      message = tr('action.bathe', { name });
       reaction = 'like';
       break;
     }
@@ -637,7 +644,7 @@ export function applyAction(
       pet.careCounts.brush = (pet.careCounts.brush || 0) + 1;
       pet.totalCareActions += 1;
       careDelta = 0.8;
-      message = `You gently brush ${name}'s coat. So soft!`;
+      message = tr('action.brush', { name });
       reaction = 'like';
       break;
     }
@@ -650,7 +657,7 @@ export function applyAction(
       pet.careCounts['clean-room'] = (pet.careCounts['clean-room'] || 0) + 1;
       pet.totalCareActions += 1;
       careDelta = 0.7;
-      message = `The room is tidy and fresh. ${name} looks pleased.`;
+      message = tr('action.cleanRoom', { name });
       break;
     }
     case 'medicine': {
@@ -660,15 +667,15 @@ export function applyAction(
           pet.sick = false;
           pet.sickSince = null;
           s.health = clamp(s.health + 28);
-          message = `${name} takes the Care Drops and starts to feel much better!`;
+          message = tr('action.medCure', { name });
         } else {
           s.health = clamp(s.health + 8);
-          message = `${name} takes the Care Drops. A little boost of health!`;
+          message = tr('action.medBoost', { name });
         }
       } else {
         s.health = clamp(s.health + 12);
         s.energy = clamp(s.energy + 4);
-        message = `${name} takes the Sunny Vitamins and feels stronger.`;
+        message = tr('action.vitamins', { name });
       }
       xp = 4;
       bumpAffinity(pet, 'care', 0.8);
@@ -680,28 +687,28 @@ export function applyAction(
     }
     case 'sleep': {
       if (pet.sleeping) {
-        message = `${name} is already fast asleep.`;
+        message = tr('action.alreadyAsleep', { name });
         return finish(false, 'already-sleeping');
       }
       if (s.energy >= 98) {
-        message = `${name} is full of energy and not sleepy at all!`;
+        message = tr('action.notSleepy', { name });
         return finish(false, 'not-sleepy');
       }
       pet.sleeping = true;
       pet.wakeUntil = 0;
-      message = `${name} curls up and drifts off to sleep. Sweet dreams!`;
+      message = tr('action.sleep', { name });
       break;
     }
     case 'wake': {
       if (!pet.sleeping) {
-        message = `${name} is already awake.`;
+        message = tr('action.alreadyAwake', { name });
         return finish(false, 'already-awake');
       }
       pet.sleeping = false;
       pet.wakeUntil = now + 3 * HOUR_MS;
       s.happiness = clamp(s.happiness + 1);
       xp = 1;
-      message = `${name} wakes up with a big stretch and a tiny yawn.`;
+      message = tr('action.wake', { name });
       break;
     }
     case 'pet': {
@@ -713,7 +720,7 @@ export function applyAction(
       pet.totalCareActions += 1;
       careDelta = 0.5;
       reaction = 'love';
-      message = `You pet ${name} gently. ${name} leans into your hand.`;
+      message = tr('action.pet', { name });
       break;
     }
     case 'hug': {
@@ -726,7 +733,7 @@ export function applyAction(
       pet.totalCareActions += 1;
       careDelta = 0.7;
       reaction = 'love';
-      message = `You give ${name} a warm hug. ${name} feels safe and loved.`;
+      message = tr('action.hug', { name });
       break;
     }
     case 'comfort': {
@@ -739,11 +746,11 @@ export function applyAction(
       pet.totalCareActions += 1;
       careDelta = 0.8;
       reaction = 'love';
-      message = `You sit close and comfort ${name}. Everything feels a little better now.`;
+      message = tr('action.comfort', { name });
       break;
     }
     case 'play': {
-      if (s.energy < 10) return outcome(pet, { ok: false, reason: 'tired', message: `${name} is too tired to play. A nap will help!` });
+      if (s.energy < 10) return outcome(pet, { ok: false, reason: 'tired', message: tr('action.playTired', { name }) });
       s.energy = clamp(s.energy - 6);
       s.happiness = clamp(s.happiness + 10 * affectionHappinessMult);
       s.friendship = clamp(s.friendship + friendshipGain(character, pet, 0.8));
@@ -753,11 +760,11 @@ export function applyAction(
       pet.totalCareActions += 1;
       careDelta = 0.8;
       reaction = 'love';
-      message = `You and ${name} play a quick game together. What fun!`;
+      message = tr('action.play', { name });
       break;
     }
     case 'train': {
-      if (s.energy < 10) return outcome(pet, { ok: false, reason: 'tired', message: `${name} is too tired to train. A nap will help!` });
+      if (s.energy < 10) return outcome(pet, { ok: false, reason: 'tired', message: tr('action.trainTired', { name }) });
       s.energy = clamp(s.energy - 8);
       s.discipline = clamp(s.discipline + 3);
       const intel = character.ability.id === 'learning' ? 3 : 2;
@@ -770,7 +777,7 @@ export function applyAction(
       pet.totalCareActions += 1;
       careDelta = 0.6;
       reaction = 'like';
-      message = `${name} practices a new trick and learns something new. Good job!`;
+      message = tr('action.train', { name });
       break;
     }
     case 'reward': {
@@ -783,11 +790,11 @@ export function applyAction(
       pet.totalCareActions += 1;
       careDelta = 0.5;
       reaction = 'love';
-      message = `You praise ${name} for doing so well. ${name} glows with pride!`;
+      message = tr('action.reward', { name });
       break;
     }
     default:
-      return outcome(pet, { ok: false, reason: 'unknown', message: 'That action is not available.' });
+      return outcome(pet, { ok: false, reason: 'unknown', message: tr('action.unknown') });
   }
 
   // Small care bonus for consistent, appropriate care.
@@ -818,21 +825,23 @@ export interface GameOutcome {
 }
 
 /** Compute and apply mini-game rewards. The server validates the session and score bounds first. */
-export function applyGameResult(input: PetState, params: GameResultInput, ctx: CareContext): GameOutcome {
+export function applyGameResult(input: PetState, params: GameResultInput, ctx: CareContext, localeInput?: string): GameOutcome {
+  const locale = normalizeEngineLocale(localeInput ?? getEngineLocale());
+  const tr = (key: string, vars?: Record<string, string | number>) => simText(locale, key, vars);
   const character = getCharacter(input.characterId);
   const meta = getGame(params.gameId);
   if (!meta) {
-    return { ok: false, reason: 'unknown-game', message: 'Unknown mini-game.', pet: input, coins: 0, gems: 0, xp: 0, happinessDelta: 0 };
+    return { ok: false, reason: 'unknown-game', message: tr('game.unknown'), pet: input, coins: 0, gems: 0, xp: 0, happinessDelta: 0 };
   }
   const pet = simulate(input, ctx);
   if (pet.stage === 'egg') {
-    return { ok: false, reason: 'egg', message: `${pet.name} is still an egg and cannot play yet.`, pet, coins: 0, gems: 0, xp: 0, happinessDelta: 0 };
+    return { ok: false, reason: 'egg', message: tr('game.egg', { name: pet.name }), pet, coins: 0, gems: 0, xp: 0, happinessDelta: 0 };
   }
   if (pet.sleeping) {
-    return { ok: false, reason: 'sleeping', message: `${pet.name} is sleeping. Wake them before playing.`, pet, coins: 0, gems: 0, xp: 0, happinessDelta: 0 };
+    return { ok: false, reason: 'sleeping', message: tr('game.sleeping', { name: pet.name }), pet, coins: 0, gems: 0, xp: 0, happinessDelta: 0 };
   }
   if (pet.stats.energy < 8) {
-    return { ok: false, reason: 'tired', message: `${pet.name} is too tired to play. A nap will restore energy.`, pet, coins: 0, gems: 0, xp: 0, happinessDelta: 0 };
+    return { ok: false, reason: 'tired', message: tr('game.tired', { name: pet.name }), pet, coins: 0, gems: 0, xp: 0, happinessDelta: 0 };
   }
 
   const score = Math.max(0, Math.min(meta.scoreCap, Math.floor(params.score || 0)));
@@ -870,10 +879,11 @@ export function applyGameResult(input: PetState, params: GameResultInput, ctx: C
   pet.level = levelFromXp(pet.experience);
   const evo = progressEvolution(pet, ctx.now, ctx.growthSpeed ?? 1);
   if (evo) pet.lastEvolutionAt = ctx.now;
-  const levelMsg = pet.level > beforeLevel ? ` ${pet.name} reached level ${pet.level}!` : '';
+  const levelMsg = pet.level > beforeLevel ? tr('game.levelUp', { name: pet.name, level: pet.level }) : '';
+  const gameName = localizeGame(meta, locale).name;
   return {
     ok: true,
-    message: score > 0 ? `${meta.name} finished with ${score} points! +${coins} coins, +${xp} XP.${levelMsg}` : `${meta.name} ended with 0 points. Give it another try!${levelMsg}`,
+    message: score > 0 ? tr('game.done', { game: gameName, score, coins, xp, level: levelMsg }) : tr('game.zero', { game: gameName, level: levelMsg }),
     pet,
     coins,
     gems,

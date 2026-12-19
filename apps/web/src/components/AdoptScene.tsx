@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { CharacterConfig } from '@pawbit/engine';
+import { useApp } from '../lib/store';
 import { HabitatRoom } from './HabitatRoom';
 import { PixelGlyph } from './PixelGlyph';
 
@@ -8,6 +9,13 @@ const NURSERY = {
   flooring: 'floor-cloud',
   placed: ['window', 'lamp', 'cozy-mat', 'leafy-plant'],
 };
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
 
 /** Cozy nursery scene used during naming and the adoption ceremony. */
 export function AdoptScene({
@@ -27,7 +35,15 @@ export function AdoptScene({
   children?: ReactNode;
   className?: string;
 }) {
+  const { t } = useApp();
   const shownName = (petName || '').trim() || character.name;
+  const speciesKey = `adopt.species.${slugify(character.species)}`;
+  const species = t(speciesKey);
+  const speciesText = species === speciesKey ? character.species : species;
+  const titleKey = `adopt.title.${slugify(character.species)}`;
+  const title = t(titleKey);
+  const titleText = title === titleKey ? character.title : title;
+
   return (
     <div className={`pw-scene-panel p-3 sm:p-4 ${className}`}>
       <HabitatRoom
@@ -39,11 +55,11 @@ export function AdoptScene({
             <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
               <span className="pw-chip pw-scene-chip">
                 <PixelGlyph name={stage === 'egg' ? 'star' : 'heart'} size={13} accent="var(--gold)" />
-                {badge || (stage === 'egg' ? 'Keeping warm' : `${character.title}`)}
+                {badge || (stage === 'egg' ? t('adopt.scene.keepingWarm') : titleText)}
               </span>
               <span className="pw-chip pw-scene-chip">
                 <PixelGlyph name="sparkles" size={13} accent="var(--pink)" />
-                {stage === 'egg' ? 'Egg stage' : 'Nursery'}
+                {stage === 'egg' ? t('adopt.ceremony.eggStage') : t('adopt.scene.nursery')}
               </span>
             </div>
 
@@ -65,7 +81,7 @@ export function AdoptScene({
               <span className="pw-chip pw-scene-chip">
                 <PixelGlyph name="paw" size={13} accent="#fff" />
                 {shownName}
-                {stage === 'baby' && <span className="opacity-80"> · {character.species}</span>}
+                {stage === 'baby' && <span className="opacity-80"> · {speciesText}</span>}
               </span>
             </div>
           </>

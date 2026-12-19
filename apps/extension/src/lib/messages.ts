@@ -1,5 +1,7 @@
 // Typed messages between the extension UI pages (popup, side panel, content
 // script) and the background service worker.
+import { makeT, normalizeLocale } from './i18n';
+import { getPrefs } from './storage';
 
 export type BackgroundMessage =
   | { type: 'LOGIN'; email: string; password: string; apiBase?: string }
@@ -31,11 +33,18 @@ export interface BackgroundResponse<T = any> {
 }
 
 export async function sendToBackground<T = any>(message: BackgroundMessage): Promise<BackgroundResponse<T>> {
+  let t = makeT('en');
+  try {
+    const prefs = await getPrefs();
+    t = makeT(normalizeLocale(prefs.locale));
+  } catch {
+    /* storage unavailable: keep English fallback */
+  }
   try {
     const res = (await chrome.runtime.sendMessage(message)) as BackgroundResponse<T> | undefined;
-    if (!res) return { ok: false, error: 'The PAWBIT background worker did not respond.', code: 'no_response' };
+    if (!res) return { ok: false, error: t('bg.msg.noResponse'), code: 'no_response' };
     return res;
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Extension background is unavailable.', code: 'no_receiver' };
+    return { ok: false, error: err instanceof Error ? err.message : t('bg.msg.unavailable'), code: 'no_receiver' };
   }
 }

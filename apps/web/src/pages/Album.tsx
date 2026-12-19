@@ -9,11 +9,51 @@ import {
   type Stage,
 } from '@pawbit/engine';
 import { api } from '../lib/api';
-import { useAsync } from '../lib/store';
+import { formatDate } from '../lib/i18n';
+import { useApp, useAsync } from '../lib/store';
 import { ErrorBox, PageHeader, PageLoader, Pill, Tabs } from '../components/ui';
 import { PetCanvas } from '../components/PetCanvas';
 import { PixelIcon } from '../components/PixelIcon';
 import { PixelGlyph } from '../components/PixelGlyph';
+
+type T = (key: string, vars?: Record<string, string | number>) => string;
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function speciesLabel(species: string, t: T): string {
+  const key = `adopt.species.${slugify(species)}`;
+  const out = t(key);
+  return out === key ? species : out;
+}
+
+function stageLabel(stage: string, t: T): string {
+  const key = `adopt.stage.${stage}`;
+  const out = t(key);
+  return out === key ? stage : out;
+}
+
+function rarityLabel(rarity: string, t: T): string {
+  const key = `adopt.rarity.${rarity}`;
+  const out = t(key);
+  return out === key ? rarity : out;
+}
+
+function categoryLabel(category: string, t: T): string {
+  const key = `album.category.${category}`;
+  const out = t(key);
+  return out === key ? category : out;
+}
+
+function gameCategoryLabel(category: string, t: T): string {
+  const key = `album.gameCategory.${category}`;
+  const out = t(key);
+  return out === key ? category : out;
+}
 
 const COLLECTIBLE_CATEGORIES = ['furniture', 'wallpaper', 'flooring', 'clothing', 'toy', 'collectible'] as const;
 const COLLECTIBLE_DEFS = ITEMS.filter((i) => (COLLECTIBLE_CATEGORIES as readonly string[]).includes(i.category));
@@ -37,6 +77,7 @@ const LOCKED_PALETTE: [string, string, string] = ['#8D82B5', '#65578A', '#3A3260
 type AchFilter = 'all' | 'unlocked' | 'locked';
 
 export default function Album() {
+  const { t, locale } = useApp();
   const [achFilter, setAchFilter] = useState<AchFilter>('all');
 
   const state = useAsync(async () => {
@@ -63,7 +104,7 @@ export default function Album() {
     return list.filter((a) => (achFilter === 'all' ? true : achFilter === 'unlocked' ? !!a.unlockedAt : !a.unlockedAt));
   }, [state.data, achFilter]);
 
-  if (state.loading && !state.data) return <PageLoader label="Opening your sticker album…" />;
+  if (state.loading && !state.data) return <PageLoader label={t('album.loading')} />;
   if (state.error && !state.data) return <ErrorBox message={state.error} onRetry={state.reload} />;
   const d = state.data!;
 
@@ -86,36 +127,40 @@ export default function Album() {
   return (
     <div className="pw-page">
       <PageHeader
-        eyebrow="Sticker Album"
-        title="Your PAWBIT sticker book"
-        subtitle="Every companion, growth stage, achievement, room collectible and arcade badge you collect earns a sticker. Locked ones show what is still waiting for you."
+        eyebrow={t('album.eyebrow')}
+        title={t('album.title')}
+        subtitle={t('album.subtitle')}
         actions={
           <>
-            <Pill tone="gold"><PixelGlyph name="star" size={13} /> {companionOwned}/{CHARACTERS.length} companions</Pill>
-            <Pill tone="lav"><PixelGlyph name="sparkles" size={13} /> {achievementsUnlocked}/{achievementTotal} achievements</Pill>
-            <Link to="/adopt" className="pw-btn pw-btn-secondary pw-btn-sm">Adopt a friend</Link>
+            <Pill tone="gold"><PixelGlyph name="star" size={13} /> {t('album.companionsCount', { owned: companionOwned, total: CHARACTERS.length })}</Pill>
+            <Pill tone="lav"><PixelGlyph name="sparkles" size={13} /> {t('album.achievementsCount', { unlocked: achievementsUnlocked, total: achievementTotal })}</Pill>
+            <Link to="/adopt" className="pw-btn pw-btn-secondary pw-btn-sm">{t('album.adoptFriend')}</Link>
           </>
         }
       />
 
       {/* Album progress */}
-      <section className="pw-card p-4 sm:p-5 mb-8" aria-label="Album progress">
+      <section className="pw-card p-4 sm:p-5 mb-8" aria-label={t('album.progress')}>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 className="font-display font-semibold text-xl flex items-center gap-2">
-            <PixelGlyph name="star" size={19} /> Album progress
+            <PixelGlyph name="star" size={19} /> {t('album.progress')}
           </h2>
-          <span className="pw-chip pw-chip-gold">{companionOwned + stageReached + achievementsUnlocked + ownedCollectibles.length + gamesPlayed} stickers placed</span>
+          <span className="pw-chip pw-chip-gold">
+            {t('album.stickersPlaced', {
+              count: companionOwned + stageReached + achievementsUnlocked + ownedCollectibles.length + gamesPlayed,
+            })}
+          </span>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <ProgressCell label="Companions adopted" value={companionOwned} total={CHARACTERS.length} color="var(--pink)" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <ProgressCell label={t('album.progress.companions')} value={companionOwned} total={CHARACTERS.length} color="var(--pink)" />
           <ProgressCell
-            label="Growth stages reached"
+            label={t('album.progress.stages')}
             value={stageReached}
             total={stageTotal}
             color="var(--gold)"
-            emptyText="Adopt a companion to start this page."
+            emptyText={t('album.progress.stagesEmpty')}
           />
-          <ProgressCell label="Arcade badges" value={gamesPlayed} total={GAMES.length} color="var(--mint)" />
+          <ProgressCell label={t('album.progress.arcade')} value={gamesPlayed} total={GAMES.length} color="var(--mint)" />
         </div>
       </section>
 
@@ -124,11 +169,11 @@ export default function Album() {
         <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
           <div>
             <h2 id="album-companions" className="font-display font-semibold text-2xl flex items-center gap-2">
-              <PixelGlyph name="paw" size={21} /> Companion stickers
+              <PixelGlyph name="paw" size={21} /> {t('album.companions.title')}
             </h2>
-            <p className="pw-muted text-sm mt-1">All twelve original friends. Adopted companions shine; the rest wait in the adoption gallery.</p>
+            <p className="pw-muted text-sm mt-1">{t('album.companions.sub')}</p>
           </div>
-          <Link to="/pets" className="pw-btn pw-btn-secondary pw-btn-sm">My pets &amp; collection</Link>
+          <Link to="/pets" className="pw-btn pw-btn-secondary pw-btn-sm">{t('album.companions.myPets')}</Link>
         </div>
         <div className="pw-sticker-grid">
           {CHARACTERS.map((c) => {
@@ -140,13 +185,13 @@ export default function Album() {
                 className={`pw-sticker text-center flex flex-col items-center gap-2 ${owned ? 'pw-sticker-shine' : 'pw-sticker-locked'}`}
                 style={owned ? { borderColor: c.palette.accent } : undefined}
               >
-                <span className="absolute top-2 left-2 pw-chip !px-2 !py-0.5 !text-[9px] uppercase">{c.rarity}</span>
+                <span className="absolute top-2 left-2 pw-chip !px-2 !py-0.5 !text-[9px] uppercase">{rarityLabel(c.rarity, t)}</span>
                 {owned ? (
-                  <span className="absolute top-2 right-2 w-5 h-5 rounded-md grid place-items-center bg-[var(--mint)] text-[#06281f]" title="Adopted">
+                  <span className="absolute top-2 right-2 w-5 h-5 rounded-md grid place-items-center bg-[var(--mint)] text-[#06281f]" title={t('album.adopted')}>
                     <PixelGlyph name="check" size={12} accent="#06281f" />
                   </span>
                 ) : (
-                  <span className="absolute top-2 right-2 w-5 h-5 rounded-md grid place-items-center bg-[var(--surface-2)] border" style={{ borderColor: 'var(--border)' }} title="Not adopted yet">
+                  <span className="absolute top-2 right-2 w-5 h-5 rounded-md grid place-items-center bg-[var(--surface-2)] border" style={{ borderColor: 'var(--border)' }} title={t('album.notAdopted')}>
                     <PixelGlyph name="lock" size={12} />
                   </span>
                 )}
@@ -162,23 +207,25 @@ export default function Album() {
                     size={86}
                     particles={false}
                     reducedMotion
-                    title={owned ? `${mine.name} the ${c.name}` : `${c.name}, not adopted yet`}
+                    title={owned ? t('album.petTitleOwned', { pet: mine.name, character: c.name }) : t('album.petTitleLocked', { name: c.name })}
                   />
                 </div>
                 <div>
                   <h3 className="font-display font-semibold text-base leading-tight">{c.name}</h3>
-                  <p className="text-[11px] pw-muted capitalize">{c.species}</p>
+                  <p className="text-[11px] pw-muted capitalize">{speciesLabel(c.species, t)}</p>
                 </div>
                 {owned ? (
                   <div className="flex flex-col items-center gap-1.5 mt-auto w-full">
-                    <span className="pw-chip pw-chip-mint !text-[10px] capitalize">{mine.stage} · Lv {mine.level}</span>
+                    <span className="pw-chip pw-chip-mint !text-[10px] capitalize">
+                      {t('album.stageLevel', { stage: stageLabel(mine.stage, t), level: mine.level })}
+                    </span>
                     <Link to={`/play/${mine.id}`} className="pw-btn pw-btn-secondary pw-btn-sm w-full !py-1 text-[12px]">
-                      Open {mine.name}
+                      {t('album.openPet', { name: mine.name })}
                     </Link>
                   </div>
                 ) : (
                   <Link to={`/adopt?pick=${c.id}`} className="pw-btn pw-btn-secondary pw-btn-sm w-full !py-1 text-[12px] mt-auto">
-                    Adopt {c.name}
+                    {t('album.adoptName', { name: c.name })}
                   </Link>
                 )}
               </article>
@@ -192,12 +239,12 @@ export default function Album() {
         <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
           <div>
             <h2 id="album-growth" className="font-display font-semibold text-2xl flex items-center gap-2">
-              <PixelGlyph name="evolve" size={21} /> Growth stickers
+              <PixelGlyph name="evolve" size={21} /> {t('album.growth.title')}
             </h2>
             <p className="pw-muted text-sm mt-1">
               {pets.length === 0
-                ? 'Adopt your first companion to begin collecting egg-to-legendary stickers.'
-                : `${stageReached} of ${stageTotal} stage stickers placed. Each reached stage gets a sticker; future stages stay sealed.`}
+                ? t('album.growth.emptyDesc')
+                : t('album.growth.desc', { reached: stageReached, total: stageTotal })}
             </p>
           </div>
         </div>
@@ -206,12 +253,12 @@ export default function Album() {
             <div className="w-16 h-16 mx-auto rounded-xl grid place-items-center mb-3" style={{ background: 'var(--surface-3)' }}>
               <PixelGlyph name="evolve" size={32} />
             </div>
-            <p className="font-bold text-lg">Your first sticker page is empty</p>
-            <p className="pw-muted text-sm mt-1 max-w-md mx-auto">Choose one of the twelve companions for free. Every stage from egg to legendary becomes a collectible sticker.</p>
-            <Link to="/adopt" className="pw-btn mt-4"><PixelGlyph name="heart" size={15} /> Adopt a companion</Link>
+            <p className="font-bold text-lg">{t('album.growth.emptyTitle')}</p>
+            <p className="pw-muted text-sm mt-1 max-w-md mx-auto">{t('album.growth.emptySub')}</p>
+            <Link to="/adopt" className="pw-btn mt-4"><PixelGlyph name="heart" size={15} /> {t('album.growth.adopt')}</Link>
           </div>
         ) : (
-          <div className="grid md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {gallery.map((g) => {
               const character = getCharacter(g.characterId);
               const curIdx = STAGES.indexOf(g.stage as Stage);
@@ -233,12 +280,12 @@ export default function Album() {
                         <h3 className="font-display font-semibold text-lg leading-tight truncate">{g.name}</h3>
                         <p className="text-[11px] pw-muted truncate">
                           {character.name} · Lv {g.level}
-                          {currentBranch ? ` · ${currentBranch.title} branch` : ''}
+                          {currentBranch ? ` · ${t('album.growth.branch', { branch: currentBranch.title })}` : ''}
                         </p>
                       </div>
                     </div>
                     <Pill tone="mint" className="!text-[10px] capitalize">
-                      {curIdx + 1}/{STAGES.length} stages
+                      {t('album.growth.stages', { current: curIdx + 1, total: STAGES.length })}
                     </Pill>
                   </div>
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
@@ -248,13 +295,13 @@ export default function Album() {
                       return (
                         <div
                           key={s}
-                          className={`relative rounded-lg border-2 p-1.5 pt-2 text-center ${reached ? '' : 'opacity-60'}`}
+                          className="relative rounded-lg border-2 p-1.5 pt-2 text-center"
                           style={{
                             borderColor: isCurrent ? 'var(--gold)' : 'var(--border)',
                             background: reached ? `radial-gradient(circle at 50% 55%, ${character.palette.accent}2e, transparent 70%)` : 'var(--surface)',
                           }}
                         >
-                          {isCurrent && <span className="absolute -top-2 left-1/2 -translate-x-1/2 pw-chip pw-chip-gold !px-1.5 !py-0 !text-[8px]">Now</span>}
+                          {isCurrent && <span className="absolute -top-2 left-1/2 -translate-x-1/2 pw-chip pw-chip-gold !px-1.5 !py-0 !text-[8px]">{t('album.growth.now')}</span>}
                           <div className="grid place-items-center h-[58px]">
                             <PetCanvas
                               characterId={g.characterId}
@@ -263,19 +310,19 @@ export default function Album() {
                               size={52}
                               particles={false}
                               reducedMotion
-                              title={`${s} stage ${reached ? 'sticker' : 'locked'}`}
+                              title={t(reached ? 'album.growth.stageTitleReached' : 'album.growth.stageTitleLocked', { stage: stageLabel(s, t) })}
                             />
                           </div>
                           <p className="text-[9px] font-bold capitalize mt-0.5 flex items-center justify-center gap-1">
                             {reached ? <PixelGlyph name="check" size={9} /> : <PixelGlyph name="lock" size={9} />}
-                            {s}
+                            {stageLabel(s, t)}
                           </p>
                         </div>
                       );
                     })}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                    <span className="text-[10px] pw-faint font-bold mr-0.5">Branches:</span>
+                    <span className="text-[10px] pw-faint font-bold mr-0.5">{t('album.growth.branches')}</span>
                     {(g.branches || []).map((b: any) => (
                       <span
                         key={b.id}
@@ -283,11 +330,11 @@ export default function Album() {
                         title={b.description}
                       >
                         {b.title}
-                        {g.branch === b.id ? ' · chosen' : ''}
+                        {g.branch === b.id ? ` · ${t('album.growth.chosen')}` : ''}
                       </span>
                     ))}
                     <Link to={`/play/${g.petId}/evolution`} className="text-[11px] font-extrabold text-[var(--lav)] hover:underline ml-auto">
-                      Evolution details →
+                      {t('album.growth.evolutionDetails')}
                     </Link>
                   </div>
                 </article>
@@ -302,19 +349,19 @@ export default function Album() {
         <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
           <div>
             <h2 id="album-achievements" className="font-display font-semibold text-2xl flex items-center gap-2">
-              <PixelGlyph name="sparkles" size={21} /> Achievement stickers
+              <PixelGlyph name="sparkles" size={21} /> {t('album.achievements.title')}
             </h2>
             <p className="pw-muted text-sm mt-1">
-              {achievementsUnlocked} of {achievementTotal} unlocked. Each real milestone fills one sticker in the book.
+              {t('album.achievements.sub', { unlocked: achievementsUnlocked, total: achievementTotal })}
             </p>
           </div>
           <Tabs
             active={achFilter}
             onChange={setAchFilter}
             tabs={[
-              { id: 'all', label: 'All', count: achievementTotal },
-              { id: 'unlocked', label: 'Unlocked', count: achievementsUnlocked },
-              { id: 'locked', label: 'Locked', count: achievementTotal - achievementsUnlocked },
+              { id: 'all', label: t('album.tab.all'), count: achievementTotal },
+              { id: 'unlocked', label: t('album.tab.unlocked'), count: achievementsUnlocked },
+              { id: 'locked', label: t('album.tab.locked'), count: achievementTotal - achievementsUnlocked },
             ]}
           />
         </div>
@@ -322,10 +369,10 @@ export default function Album() {
           <div className="pw-card p-8 text-center">
             <p className="pw-muted text-sm">
               {achFilter === 'unlocked'
-                ? 'No achievement stickers yet. Feed a pet, play a game or adopt a companion to unlock your first one.'
+                ? t('album.achievements.emptyUnlocked')
                 : achFilter === 'locked'
-                  ? 'Every achievement sticker is unlocked. Amazing!'
-                  : 'No achievements to show.'}
+                  ? t('album.achievements.emptyLocked')
+                  : t('album.achievements.emptyAll')}
             </p>
           </div>
         ) : (
@@ -361,7 +408,7 @@ export default function Album() {
                         background: unlocked ? 'rgba(111,231,200,.16)' : 'var(--surface-2)',
                         color: unlocked ? 'var(--mint)' : 'var(--faint)',
                       }}
-                      title={unlocked ? 'Unlocked' : 'Locked'}
+                      title={unlocked ? t('album.tab.unlocked') : t('album.tab.locked')}
                     >
                       <PixelGlyph name={unlocked ? 'check' : 'lock'} size={14} />
                     </span>
@@ -372,13 +419,17 @@ export default function Album() {
                   </div>
                   <div className="flex flex-wrap gap-1 mt-auto pt-1">
                     {a.scope === 'character' && a.characterId && (
-                      <span className="pw-chip pw-chip-pink !text-[9px]">{getCharacter(a.characterId).name} personal</span>
+                      <span className="pw-chip pw-chip-pink !text-[9px]">
+                        {t('album.achievements.personal', { character: getCharacter(a.characterId).name })}
+                      </span>
                     )}
-                    {a.coins > 0 && <span className="pw-chip pw-chip-gold !text-[9px]">+{a.coins} coins</span>}
-                    {a.gems > 0 && <span className="pw-chip pw-chip-lav !text-[9px]">+{a.gems} gems</span>}
+                    {a.coins > 0 && <span className="pw-chip pw-chip-gold !text-[9px]">{t('album.achievements.coins', { coins: a.coins })}</span>}
+                    {a.gems > 0 && <span className="pw-chip pw-chip-lav !text-[9px]">{t('album.achievements.gems', { gems: a.gems })}</span>}
                   </div>
                   <p className={`text-[10px] font-bold ${unlocked ? 'text-[var(--mint)]' : 'pw-faint'}`}>
-                    {unlocked ? `Unlocked ${new Date(a.unlockedAt).toLocaleDateString()}` : 'Sealed — keep playing to earn it.'}
+                    {unlocked
+                      ? t('album.achievements.unlockedOn', { date: formatDate(a.unlockedAt, locale) })
+                      : t('album.achievements.sealed')}
                   </p>
                 </article>
               );
@@ -388,23 +439,25 @@ export default function Album() {
       </section>
 
       {/* Room collectibles & game badges */}
-      <div className="grid lg:grid-cols-2 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <section aria-labelledby="album-collectibles">
           <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
             <div>
               <h2 id="album-collectibles" className="font-display font-semibold text-2xl flex items-center gap-2">
-                <PixelGlyph name="room" size={21} /> Room &amp; outfit stickers
+                <PixelGlyph name="room" size={21} /> {t('album.collectibles.title')}
               </h2>
-              <p className="pw-muted text-sm mt-1">{ownedCollectibles.length} of {collectibleTotal} collectibles owned.</p>
+              <p className="pw-muted text-sm mt-1">
+                {t('album.collectibles.sub', { owned: ownedCollectibles.length, total: collectibleTotal })}
+              </p>
             </div>
-            <Link to="/shop" className="pw-btn pw-btn-secondary pw-btn-sm">Visit shop</Link>
+            <Link to="/shop" className="pw-btn pw-btn-secondary pw-btn-sm">{t('album.collectibles.visitShop')}</Link>
           </div>
           {ownedCollectibles.length === 0 ? (
             <div className="pw-card p-6 text-center">
               <PixelGlyph name="gift" size={28} className="mx-auto mb-2" />
-              <p className="font-bold">No room or outfit stickers yet</p>
-              <p className="pw-muted text-sm mt-1">Buy furniture, wallpapers, outfits or toys in the shop to fill this page.</p>
-              <Link to="/shop/furniture" className="pw-btn pw-btn-sm mt-3">Browse furniture</Link>
+              <p className="font-bold">{t('album.collectibles.emptyTitle')}</p>
+              <p className="pw-muted text-sm mt-1">{t('album.collectibles.emptySub')}</p>
+              <Link to="/shop/furniture" className="pw-btn pw-btn-sm mt-3">{t('album.collectibles.browse')}</Link>
             </div>
           ) : (
             <div className="pw-sticker-grid">
@@ -419,11 +472,13 @@ export default function Album() {
                   <div className="min-w-0">
                     <h3 className="font-bold text-xs leading-tight truncate">{it.name}</h3>
                     <p className="text-[10px] pw-muted capitalize truncate">
-                      {it.category} · {it.rarity}
+                      {categoryLabel(it.category, t)} · {rarityLabel(it.rarity, t)}
                       {it.quantity > 1 ? ` · ×${it.quantity}` : ''}
                     </p>
                     {(it.equippedBy || []).length > 0 && (
-                      <p className="text-[10px] text-[var(--pink)] font-bold truncate">Worn by {it.equippedBy[0].petName}</p>
+                      <p className="text-[10px] text-[var(--pink)] font-bold truncate">
+                        {t('album.collectibles.wornBy', { pet: it.equippedBy[0].petName })}
+                      </p>
                     )}
                   </div>
                 </article>
@@ -436,11 +491,13 @@ export default function Album() {
           <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
             <div>
               <h2 id="album-games" className="font-display font-semibold text-2xl flex items-center gap-2">
-                <PixelGlyph name="gamepad" size={21} /> Arcade badges
+                <PixelGlyph name="gamepad" size={21} /> {t('album.games.title')}
               </h2>
-              <p className="pw-muted text-sm mt-1">{gamesPlayed} of {GAMES.length} mini-games played. Every played game stamps its badge.</p>
+              <p className="pw-muted text-sm mt-1">
+                {t('album.games.sub', { played: gamesPlayed, total: GAMES.length })}
+              </p>
             </div>
-            <Link to="/arcade" className="pw-btn pw-btn-secondary pw-btn-sm">Open arcade</Link>
+            <Link to="/arcade" className="pw-btn pw-btn-secondary pw-btn-sm">{t('album.games.openArcade')}</Link>
           </div>
           <div className="pw-sticker-grid">
             {GAMES.map((g) => {
@@ -460,9 +517,14 @@ export default function Album() {
                     <PixelIcon icon={g.icon} palette={played ? palette : LOCKED_PALETTE} size={50} title={g.name} dim={!played} />
                   </div>
                   <h3 className="font-display font-semibold text-sm leading-tight">{g.name}</h3>
-                  <p className="text-[10px] pw-muted capitalize">{g.category}</p>
+                  <p className="text-[10px] pw-muted capitalize">{gameCategoryLabel(g.category, t)}</p>
                   <p className={`text-[10px] font-bold ${played ? 'text-[var(--gold)]' : 'pw-faint'}`}>
-                    {played ? `Best ${score.best} · ${score.plays} play${score.plays === 1 ? '' : 's'}` : 'Not played yet'}
+                    {played
+                      ? t(score.plays === 1 ? 'album.games.bestOne' : 'album.games.bestMany', {
+                          best: score.best,
+                          plays: score.plays,
+                        })
+                      : t('album.games.notPlayed')}
                   </p>
                 </article>
               );
@@ -473,9 +535,9 @@ export default function Album() {
 
       <div className="pw-card mt-8 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <p className="text-sm pw-muted">
-          <PixelGlyph name="heart" size={14} className="mr-1.5" /> Share a postcard from your room on the Friends page, or download it as a PNG keepsake.
+          <PixelGlyph name="heart" size={14} className="mr-1.5" /> {t('album.footer.note')}
         </p>
-        <Link to="/friends" className="pw-btn pw-btn-secondary pw-btn-sm shrink-0">Postcard studio</Link>
+        <Link to="/friends" className="pw-btn pw-btn-secondary pw-btn-sm shrink-0">{t('album.footer.postcardStudio')}</Link>
       </div>
     </div>
   );

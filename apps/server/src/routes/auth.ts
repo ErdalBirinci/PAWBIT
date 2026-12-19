@@ -34,6 +34,7 @@ import {
 import { cleanText, parseBody } from '../validate';
 import { getCharacter, LEGAL } from '@pawbit/engine';
 import { sendSmtpMail, smtpConfigured } from '../email';
+import { emailText, normalizeLocale, requestLocale, type Locale } from '../i18n';
 
 export interface RouteCtx {
   db: DB;
@@ -84,8 +85,13 @@ function createEmailToken(db: DB, userId: string, kind: 'verify' | 'reset', ttlM
 }
 
 /** Add operator identity and legal links to every transactional e-mail. */
-function emailFooter(env: Env): string {
-  return `\n\n--\n${LEGAL.productName}, operated by ${LEGAL.operatorName}\nPrivacy Policy: ${env.appUrl}/privacy · Terms: ${env.appUrl}/terms\nContact: ${env.contactEmail}\nThis is a transactional message about your account.`;
+function emailFooter(env: Env, locale: Locale = 'en'): string {
+  return emailText(locale, 'footer', {
+    product: LEGAL.productName,
+    operator: LEGAL.operatorName,
+    appUrl: env.appUrl,
+    contact: env.contactEmail,
+  });
 }
 
 /**
@@ -93,8 +99,8 @@ function emailFooter(env: Env): string {
  * SMTP mode sends it through the configured provider; if SMTP is not configured the message is
  * logged as unavailable instead of being silently dropped.
  */
-export function deliverEmail(env: Env, to: string, subject: string, text: string): 'console' | 'smtp' | 'smtp_unavailable' {
-  const body = text + emailFooter(env);
+export function deliverEmail(env: Env, to: string, subject: string, text: string, locale: Locale = 'en'): 'console' | 'smtp' | 'smtp_unavailable' {
+  const body = text + emailFooter(env, locale);
   if (env.emailMode === 'smtp' && smtpConfigured(env)) {
     void sendSmtpMail(env, to, subject, body).catch((err) => {
       // eslint-disable-next-line no-console
@@ -148,6 +154,7 @@ export function authRouter({ db, env }: RouteCtx): Router {
   r.post(
     '/register',
     ah((req, res) => {
+      const locale = requestLocale(req);
       const ip = clientIp(req);
       const lim = registerLimit.check(ip);
       if (!lim.ok) throw new HttpError(429, 'Too many sign-up attempts. Please wait a little.', 'rate_limited', { retryAfterSec: lim.retryAfterSec });
@@ -214,7 +221,7 @@ export function authRouter({ db, env }: RouteCtx): Router {
           now,
         );
         // Minors are private by default (no search listing, no optional analytics or AI chat until they opt in).
-        db.prepare('INSERT INTO user_profiles (user_id, bio, timezone, locale, theme, discoverable) VALUES (?, ?, ?, ?, ?, ?)').run(userId, '', tzSafe, 'en', 'dark', isMinor ? 0 : 1);
+        db.prepare('INSERT INTO user_profiles (user_id, bio, timezone, locale, theme, discoverable) VALUES (?, ?, ?, ?, ?, ?)').run(userId, '', tzSafe, locale, 'dark', isMinor ? 0 : 1);
         db.prepare(
           'INSERT INTO user_settings (user_id, ai_enabled, analytics_opt_in, email_opt_in, updated_at) VALUES (?, ?, 0, 0, ?)',
         ).run(userId, isMinor ? 0 : 1, now);
@@ -232,8 +239,8 @@ export function authRouter({ db, env }: RouteCtx): Router {
 
       const verifyToken = createEmailToken(db, userId, 'verify', 24 * 3_600_000);
       const verifyUrl = `${env.appUrl}/verify-email?token=${verifyToken}`;
-      const emailMode = deliverEmail(env, body.email, 'Welcome to PAWBIT – verify your email', `Open this link to verify your email: ${verifyUrl}`);
-      notify(db, userId, 'system', 'Welcome to PAWBIT!', 'Adopt your first companion and start your adventure together.', {});
+      const emailMode = deliverEmail(env, body.email, emailText(locale, 'welcomeSubject'), emailText(locale, 'welcomeBody', { url: verifyUrl }), locale);
+      notify(db, userId, 'system', 'Welcome to PAWBIT!', 'Adopt your first companion and start your adventure together.', {}, { key: 'welcome.title', bodyKey: 'welcome.body' });
       trackAnalytics(db, userId, 'register', {});
       const deviceKind = body.deviceKind || 'web';
       const session = createSession(db, env, userId, req, body.deviceName || (deviceKind === 'extension' ? 'Chrome Extension' : 'Web browser'), deviceKind);
@@ -338,7 +345,8 @@ export function authRouter({ db, env }: RouteCtx): Router {
       if (!rlim.ok) throw new HttpError(429, 'Please wait a little before requesting another email.', 'rate_limited', { retryAfterSec: rlim.retryAfterSec });
       const token = createEmailToken(db, user.id, 'verify', 24 * 3_600_000);
       const url = `${env.appUrl}/verify-email?token=${token}`;
-      const mode = deliverEmail(env, user.email, 'Verify your PAWBIT email', `Open this link: ${url}`);
+      const locale = normalizeLocale(getProfile(db, user.id).locale);
+      const mode = deliverEmail(env, user.email, emailText(locale, 'verifySubject'), emailText(locale, 'verifyBody', { url }), locale);
       res.json({ ok: true, mode, devVerificationUrl: isDevLink ? url : undefined });
     }),
   );
@@ -354,7 +362,8 @@ export function authRouter({ db, env }: RouteCtx): Router {
       if (user) {
         const token = createEmailToken(db, user.id, 'reset', 3_600_000);
         const url = `${env.appUrl}/reset-password?token=${token}`;
-        deliverEmail(env, user.email, 'Reset your PAWBIT password', `Open this link within one hour: ${url}`);
+        const locale = user ? normalizeLocale(getProfile(db, user.id).locale) : requestLocale(req);
+        deliverEmail(env, user.email, emailText(locale, 'resetSubject'), emailText(locale, 'resetBody', { url }), locale);
         if (isDevLink) devResetUrl = url;
       }
       // Always the same response so account existence is not revealed in production.

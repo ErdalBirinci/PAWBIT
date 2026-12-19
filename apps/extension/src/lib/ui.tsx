@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { seasonForDate, type UIGlyphName } from '@pawbit/engine';
+import { translate, type Locale } from './i18n';
+import { useT } from './I18nProvider';
 import { PixelGlyph } from './PixelGlyph';
 import { SEASON_AMBIENT } from './room';
 
@@ -26,15 +28,16 @@ export function useToasts() {
 }
 
 export function ToastHost({ toasts, dismiss }: { toasts: ToastItem[]; dismiss: (id: number) => void }) {
+  const t = useT();
   return (
     <div className="toast-host" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast toast-${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>
+      {toasts.map((toast) => (
+        <div key={toast.id} className={`toast toast-${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'}>
           <div className="grow">
-            {t.title && <div className="bold">{t.title}</div>}
-            <div>{t.message}</div>
+            {toast.title && <div className="bold">{toast.title}</div>}
+            <div>{toast.message}</div>
           </div>
-          <button className="btn btn-ghost btn-sm" style={{ padding: '0 4px' }} onClick={() => dismiss(t.id)} aria-label="Dismiss">
+          <button className="btn btn-ghost btn-sm" style={{ padding: '0 4px' }} onClick={() => dismiss(toast.id)} aria-label={t('common.ui.dismiss')}>
             ×
           </button>
         </div>
@@ -167,13 +170,14 @@ export function Toggle({
 }
 
 export function CoinChip({ coins, gems }: { coins: number; gems: number }) {
+  const t = useT();
   return (
     <span className="row" style={{ gap: 5 }}>
-      <span className="chip chip-gold" title="Coins">
+      <span className="chip chip-gold" title={t('common.ui.coins')}>
         <PixelGlyph name="coin" size={12} accent="#FFE066" />
         {coins}
       </span>
-      <span className="chip" title="Gems" style={{ color: '#BFE9FF', borderColor: 'rgba(127,216,255,.35)', background: 'rgba(127,216,255,.12)' }}>
+      <span className="chip" title={t('common.ui.gems')} style={{ color: '#BFE9FF', borderColor: 'rgba(127,216,255,.35)', background: 'rgba(127,216,255,.12)' }}>
         <PixelGlyph name="gem" size={12} accent="#7FD8FF" />
         {gems}
       </span>
@@ -194,35 +198,36 @@ export function FloatingGains({ items }: { items: { id: number; text: string; st
   );
 }
 
-const ACTION_BURST: Record<string, { glyph: UIGlyphName; labels: string[]; accent: string }> = {
-  feed: { glyph: 'food', labels: ['+hunger', '+joy'], accent: '#FFB84D' },
-  water: { glyph: 'water', labels: ['+thirst'], accent: '#7FD8FF' },
-  pet: { glyph: 'heart', labels: ['+happiness', '+bond'], accent: '#FF8FB8' },
-  hug: { glyph: 'heart', labels: ['+happiness', '+bond'], accent: '#FF8FB8' },
-  comfort: { glyph: 'heart', labels: ['+comfort'], accent: '#6FE7C8' },
-  play: { glyph: 'star', labels: ['+happiness'], accent: '#FFE066' },
-  train: { glyph: 'evolve', labels: ['+discipline'], accent: '#C9B8FF' },
-  bathe: { glyph: 'bath', labels: ['+hygiene'], accent: '#7FD8FF' },
-  brush: { glyph: 'brush', labels: ['+hygiene'], accent: '#C9B8FF' },
-  'clean-room': { glyph: 'sparkles', labels: ['+clean room'], accent: '#6FE7C8' },
-  reward: { glyph: 'gift', labels: ['+happiness'], accent: '#FFD166' },
-  medicine: { glyph: 'health', labels: ['+health'], accent: '#FF8FB8' },
-  sleep: { glyph: 'moon', labels: ['+energy'], accent: '#C9B8FF' },
-  wake: { glyph: 'sun', labels: ['+energy'], accent: '#FFE066' },
-  hatch: { glyph: 'star', labels: ['Hello!'], accent: '#FFD166' },
+const ACTION_BURST: Record<string, { glyph: UIGlyphName; labelKeys: string[]; accent: string }> = {
+  feed: { glyph: 'food', labelKeys: ['common.burst.hunger', 'common.burst.joy'], accent: '#FFB84D' },
+  water: { glyph: 'water', labelKeys: ['common.burst.thirst'], accent: '#7FD8FF' },
+  pet: { glyph: 'heart', labelKeys: ['common.burst.happiness', 'common.burst.bond'], accent: '#FF8FB8' },
+  hug: { glyph: 'heart', labelKeys: ['common.burst.happiness', 'common.burst.bond'], accent: '#FF8FB8' },
+  comfort: { glyph: 'heart', labelKeys: ['common.burst.comfort'], accent: '#6FE7C8' },
+  play: { glyph: 'star', labelKeys: ['common.burst.happiness'], accent: '#FFE066' },
+  train: { glyph: 'evolve', labelKeys: ['common.burst.discipline'], accent: '#C9B8FF' },
+  bathe: { glyph: 'bath', labelKeys: ['common.burst.hygiene'], accent: '#7FD8FF' },
+  brush: { glyph: 'brush', labelKeys: ['common.burst.hygiene'], accent: '#C9B8FF' },
+  'clean-room': { glyph: 'sparkles', labelKeys: ['common.burst.cleanRoom'], accent: '#6FE7C8' },
+  reward: { glyph: 'gift', labelKeys: ['common.burst.happiness'], accent: '#FFD166' },
+  medicine: { glyph: 'health', labelKeys: ['common.burst.health'], accent: '#FF8FB8' },
+  sleep: { glyph: 'moon', labelKeys: ['common.burst.energy'], accent: '#C9B8FF' },
+  wake: { glyph: 'sun', labelKeys: ['common.burst.energy'], accent: '#FFE066' },
+  hatch: { glyph: 'star', labelKeys: ['common.burst.hello'], accent: '#FFD166' },
 };
 
 /** Particle burst shown in the pet room after a successful care action. */
 export function CareBurst({ burst }: { burst: { id: number; action: string } | null }) {
+  const t = useT();
   if (!burst) return null;
-  const meta = ACTION_BURST[burst.action] || { glyph: 'sparkles' as UIGlyphName, labels: ['+care'], accent: '#FFD166' };
+  const meta = ACTION_BURST[burst.action] || { glyph: 'sparkles' as UIGlyphName, labelKeys: ['common.burst.care'], accent: '#FFD166' };
   return (
     <div className="care-fx" key={burst.id} aria-hidden>
       <span className="care-fx-ring" />
       <span className="care-fx-labels">
-        {meta.labels.map((label, i) => (
-          <span key={label} className="care-fx-chip" style={{ animationDelay: `${i * 90}ms` }}>
-            {label}
+        {meta.labelKeys.map((key, i) => (
+          <span key={key} className="care-fx-chip" style={{ animationDelay: `${i * 90}ms` }}>
+            {t(key)}
           </span>
         ))}
       </span>
@@ -298,16 +303,16 @@ export function RoomAtmosphere({ night, wallpaper, now = Date.now() }: { night?:
   );
 }
 
-export function timeAgo(ts: number | null | undefined, now = Date.now()): string {
-  if (!ts) return 'never';
+export function timeAgo(ts: number | null | undefined, now = Date.now(), locale: Locale = 'en'): string {
+  if (!ts) return translate(locale, 'common.time.never');
   const sec = Math.max(0, Math.round((now - ts) / 1000));
-  if (sec < 10) return 'just now';
-  if (sec < 60) return `${sec}s ago`;
+  if (sec < 10) return translate(locale, 'common.time.justNow');
+  if (sec < 60) return translate(locale, 'common.time.secondsAgo', { sec });
   const min = Math.round(sec / 60);
-  if (min < 60) return `${min}m ago`;
+  if (min < 60) return translate(locale, 'common.time.minutesAgo', { min });
   const h = Math.round(min / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.round(h / 24)}d ago`;
+  if (h < 24) return translate(locale, 'common.time.hoursAgo', { h });
+  return translate(locale, 'common.time.daysAgo', { d: Math.round(h / 24) });
 }
 
 export function useNow(intervalMs = 30000): number {

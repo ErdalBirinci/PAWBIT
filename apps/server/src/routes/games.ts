@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { GAMES, applyGameResult, getGame, getCharacter, levelFromXp, simulate } from '@pawbit/engine';
+import { GAMES, applyGameResult, getGame, getCharacter, levelFromXp, localizeGame, simulate } from '@pawbit/engine';
 import { tx, uid } from '../db';
 import {
   addCurrency,
@@ -21,6 +21,7 @@ import {
   trackQuest,
 } from '../domain';
 import { HttpError, ah, requireAuth } from '../http';
+import { type Locale } from '../i18n';
 import { parseBody, parseParam } from '../validate';
 import type { RouteCtx } from './auth';
 
@@ -30,8 +31,9 @@ const MIN_SESSION_MS = 1500;
 export function gamesRouter({ db, env }: RouteCtx): Router {
   const r = Router();
 
-  r.get('/games', (_req, res) => {
-    res.json({ games: GAMES });
+  r.get('/games', (req, res) => {
+    const locale = (req.locale as Locale) || 'en';
+    res.json({ games: GAMES.map((g) => localizeGame(g, locale)) });
   });
 
   r.post('/games/sessions', requireAuth, ah((req, res) => {
@@ -66,6 +68,7 @@ export function gamesRouter({ db, env }: RouteCtx): Router {
 
   r.post('/games/sessions/:id/complete', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = (req.locale as Locale) || 'en';
     const sessionId = parseParam(req.params.id, 'session id');
     const body = parseBody(
       z.object({
@@ -104,7 +107,7 @@ export function gamesRouter({ db, env }: RouteCtx): Router {
       const row = getPetRow(db, userId, session.pet_id);
       const original = rowToPet(row);
       const gemRoll = randomInt(0, 1_000_000) / 1_000_000;
-      const outcome = applyGameResult(original, { gameId: meta.id, score: body.score, gemRoll }, ctx);
+      const outcome = applyGameResult(original, { gameId: meta.id, score: body.score, gemRoll }, ctx, locale);
       const pet = outcome.pet;
 
       if (!outcome.ok) {
@@ -129,35 +132,36 @@ export function gamesRouter({ db, env }: RouteCtx): Router {
         dateKey: ctx.dateKey,
         kind: 'game',
         text: `Played ${meta.name} (score ${body.score})`,
+        i18n: { key: 'game', params: { gameId: meta.id, score: body.score } },
         xp: outcome.xp,
         coins: outcome.coins,
         at: ctx.now,
       });
       trackQuest(db, userId, ctx.dateKey, ['game', `game:${meta.id}`]);
       const beforeLevel = original.level;
-      const unlocked = evaluateAchievements(db, userId, pet, ctx);
+      const unlocked = evaluateAchievements(db, userId, pet, ctx, locale);
       pet.level = levelFromXp(pet.experience);
       savePet(db, pet, userId);
       if (pet.level > beforeLevel) {
-        notify(db, userId, 'system', `${pet.name} reached level ${pet.level}!`, 'Keep caring for your companion to unlock new evolutions and rewards.', { petId: pet.id, level: pet.level });
+        notify(db, userId, 'system', `${pet.name} reached level ${pet.level}!`, 'Keep caring for your companion to unlock new evolutions and rewards.', { petId: pet.id, level: pet.level }, { key: 'level.title', bodyKey: 'level.body', params: { name: pet.name, level: pet.level } });
       }
       const best = db.prepare('SELECT MAX(score) AS best FROM game_scores WHERE user_id = ? AND game_id = ?').get(userId, meta.id) as { best: number };
       trackAnalytics(db, userId, 'game_completed', { gameId: meta.id, score: body.score });
       return {
         ok: true,
         gameId: meta.id,
-        gameName: meta.name,
+        gameName: localizeGame(meta, locale).name,
         score: body.score,
         coins: outcome.coins,
         gems: outcome.gems,
         xp: outcome.xp,
         happinessDelta: outcome.happinessDelta,
-        message: outcome.message,
+        message: outcome.message as string,
         evolvedTo: outcome.evolvedTo,
         personalBest: best.best,
         pet: clientPet(db, userId, pet),
         wallet: getWallet(db, userId),
-        quests: questsFor(db, userId, ctx.dateKey),
+        quests: questsFor(db, userId, ctx.dateKey, locale),
         achievements: unlocked,
       };
     });
@@ -166,6 +170,7 @@ export function gamesRouter({ db, env }: RouteCtx): Router {
 
   r.get('/games/history', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = (req.locale as Locale) || 'en';
     const rows = db
       .prepare(
         `SELECT g.id, g.game_id, g.score, g.coins, g.xp, g.played_at, p.name AS pet_name, p.character_id
@@ -176,7 +181,7 @@ export function gamesRouter({ db, env }: RouteCtx): Router {
       history: rows.map((x) => ({
         id: x.id,
         gameId: x.game_id,
-        gameName: getGame(String(x.game_id))?.name || x.game_id,
+        gameName: (getGame(String(x.game_id)) && localizeGame(String(x.game_id), locale)?.name) || x.game_id,
         score: x.score,
         coins: x.coins,
         xp: x.xp,
@@ -189,6 +194,7 @@ export function gamesRouter({ db, env }: RouteCtx): Router {
 
   r.get('/games/highscores', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = (req.locale as Locale) || 'en';
     const rows = db.prepare('SELECT game_id, MAX(score) AS best, COUNT(*) AS plays FROM game_scores WHERE user_id = ? GROUP BY game_id').all(userId) as {
       game_id: string;
       best: number;
@@ -196,7 +202,7 @@ export function gamesRouter({ db, env }: RouteCtx): Router {
     }[];
     const map = new Map(rows.map((x) => [x.game_id, x]));
     res.json({
-      highscores: GAMES.map((g) => ({ gameId: g.id, name: g.name, best: map.get(g.id)?.best ?? null, plays: map.get(g.id)?.plays ?? 0, scoreCap: g.scoreCap })),
+      highscores: GAMES.map((g) => ({ gameId: g.id, name: localizeGame(g, locale).name, best: map.get(g.id)?.best ?? null, plays: map.get(g.id)?.plays ?? 0, scoreCap: g.scoreCap })),
     });
   }));
 

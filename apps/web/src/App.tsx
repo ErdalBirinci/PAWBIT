@@ -41,12 +41,12 @@ function ScrollToTop() {
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { me, loading } = useApp();
+  const { me, loading, t } = useApp();
   const location = useLocation();
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <PageLoader label="Waking up your pets…" />
+        <PageLoader label={t('app.loadingPets')} />
       </div>
     );
   }

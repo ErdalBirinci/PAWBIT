@@ -12,40 +12,43 @@ interface Preset {
   glyph: UIGlyphName;
   count: number;
   color: string;
-  label?: string;
+  stat?: string;
 }
 
 const PRESETS: Record<string, Preset> = {
-  water: { glyph: 'water', count: 10, color: '#7FD8FF', label: '+Thirst' },
-  feed: { glyph: 'food', count: 8, color: '#FFD166', label: '+Hunger' },
-  pet: { glyph: 'heart', count: 10, color: '#FF8FB8', label: '+Happiness' },
-  hug: { glyph: 'heart', count: 10, color: '#FF8FB8', label: '+Happiness' },
-  comfort: { glyph: 'heart', count: 9, color: '#FF8FB8', label: '+Happiness' },
-  play: { glyph: 'star', count: 8, color: '#FFE066', label: '+Happiness' },
-  train: { glyph: 'star', count: 8, color: '#C9B8FF', label: '+Discipline' },
-  reward: { glyph: 'gift', count: 8, color: '#FFD166', label: '+Happiness' },
-  brush: { glyph: 'sparkles', count: 8, color: '#C9B8FF', label: '+Hygiene' },
-  bathe: { glyph: 'sparkles', count: 9, color: '#7FD8FF', label: '+Hygiene' },
-  'clean-room': { glyph: 'sparkles', count: 9, color: '#6FE7C8', label: '+Hygiene' },
-  sleep: { glyph: 'moon', count: 7, color: '#C9B8FF', label: '+Energy' },
+  water: { glyph: 'water', count: 10, color: '#7FD8FF', stat: 'shared.need.thirst' },
+  feed: { glyph: 'food', count: 8, color: '#FFD166', stat: 'shared.need.hunger' },
+  pet: { glyph: 'heart', count: 10, color: '#FF8FB8', stat: 'shared.need.happiness' },
+  hug: { glyph: 'heart', count: 10, color: '#FF8FB8', stat: 'shared.need.happiness' },
+  comfort: { glyph: 'heart', count: 9, color: '#FF8FB8', stat: 'shared.need.happiness' },
+  play: { glyph: 'star', count: 8, color: '#FFE066', stat: 'shared.need.happiness' },
+  train: { glyph: 'star', count: 8, color: '#C9B8FF', stat: 'shared.growth.discipline' },
+  reward: { glyph: 'gift', count: 8, color: '#FFD166', stat: 'shared.need.happiness' },
+  brush: { glyph: 'sparkles', count: 8, color: '#C9B8FF', stat: 'shared.need.hygiene' },
+  bathe: { glyph: 'sparkles', count: 9, color: '#7FD8FF', stat: 'shared.need.hygiene' },
+  'clean-room': { glyph: 'sparkles', count: 9, color: '#6FE7C8', stat: 'shared.need.hygiene' },
+  sleep: { glyph: 'moon', count: 7, color: '#C9B8FF', stat: 'shared.need.energy' },
   wake: { glyph: 'sun', count: 7, color: '#FFE066' },
-  medicine: { glyph: 'health', count: 8, color: '#6FE7C8', label: '+Health' },
+  medicine: { glyph: 'health', count: 8, color: '#6FE7C8', stat: 'shared.need.health' },
   hatch: { glyph: 'sparkles', count: 10, color: '#FFE066' },
 };
 
-const STAT_NAMES: { key: string; label: string }[] = [
-  { key: 'thirst', label: 'Thirst' },
-  { key: 'hunger', label: 'Hunger' },
-  { key: 'happiness', label: 'Happiness' },
-  { key: 'energy', label: 'Energy' },
-  { key: 'hygiene', label: 'Hygiene' },
-  { key: 'health', label: 'Health' },
-  { key: 'friendship', label: 'Friendship' },
-  { key: 'discipline', label: 'Discipline' },
+const STAT_NAMES: { key: string; labelKey: string }[] = [
+  { key: 'thirst', labelKey: 'shared.need.thirst' },
+  { key: 'hunger', labelKey: 'shared.need.hunger' },
+  { key: 'happiness', labelKey: 'shared.need.happiness' },
+  { key: 'energy', labelKey: 'shared.need.energy' },
+  { key: 'hygiene', labelKey: 'shared.need.hygiene' },
+  { key: 'health', labelKey: 'shared.need.health' },
+  { key: 'friendship', labelKey: 'shared.growth.friendship' },
+  { key: 'discipline', labelKey: 'shared.growth.discipline' },
 ];
+
+type TFn = (key: string, vars?: Record<string, string | number>) => string;
 
 /** Builds short stat/XP labels for a successful care response. */
 export function careGainLabels(
+  t: TFn,
   action: string,
   res: any,
   beforeStats: Record<string, number> | null | undefined,
@@ -56,20 +59,20 @@ export function careGainLabels(
     for (const stat of STAT_NAMES) {
       const before = Number(beforeStats[stat.key] ?? 0);
       const after = Number(afterStats[stat.key] ?? 0);
-      if (after - before >= 0.5) labels.push(`+${Math.round(after - before)} ${stat.label}`);
+      if (after - before >= 0.5) labels.push(`+${Math.round(after - before)} ${t(stat.labelKey)}`);
     }
   }
-  const fallback = PRESETS[action]?.label;
-  if (labels.length === 0 && fallback) labels.push(fallback);
-  if (res?.xpGained) labels.push(`+${res.xpGained} XP`);
-  if (res?.coinsGained) labels.push(`+${res.coinsGained} coins`);
+  const fallback = PRESETS[action]?.stat;
+  if (labels.length === 0 && fallback) labels.push(`+${t(fallback)}`);
+  if (res?.xpGained) labels.push(t('ui.xpGain', { count: res.xpGained }));
+  if (res?.coinsGained) labels.push(t('ui.coinsGain', { count: res.coinsGained }));
   return labels.slice(0, 3);
 }
 
 /** Particle burst, pixel ring and small gain chips rendered inside the pet room. */
 export const CareFx = memo(function CareFx({ burst }: { burst: CareBurst | null }) {
   if (!burst) return null;
-  const preset = PRESETS[burst.action] || { glyph: 'heart' as UIGlyphName, count: 8, color: '#FF8FB8' };
+  const preset = PRESETS[burst.action] || PRESETS.pet;
   return (
     <div className="pw-fx-layer" key={burst.id} aria-hidden>
       <span className="pw-fx-ring" />

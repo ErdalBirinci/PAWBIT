@@ -1,23 +1,25 @@
 import { NavLink } from 'react-router-dom';
 import type { UIGlyphName } from '@pawbit/engine';
+import { useApp } from '../lib/store';
 import { PixelGlyph } from './PixelGlyph';
 
-export const PET_TABS: { slug: string; label: string; icon: UIGlyphName; end?: boolean }[] = [
-  { slug: '', label: 'Play', icon: 'paw', end: true },
-  { slug: 'status', label: 'Status', icon: 'star' },
-  { slug: 'feed', label: 'Feeding', icon: 'food' },
-  { slug: 'health', label: 'Health', icon: 'health' },
-  { slug: 'sleep', label: 'Sleep', icon: 'moon' },
-  { slug: 'habitat', label: 'Habitat', icon: 'room' },
-  { slug: 'chat', label: 'AI Chat', icon: 'chat' },
-  { slug: 'voice', label: 'Voice', icon: 'sparkles' },
-  { slug: 'diary', label: 'Diary', icon: 'diary' },
-  { slug: 'evolution', label: 'Evolution', icon: 'evolve' },
+export const PET_TABS: { slug: string; labelKey: string; icon: UIGlyphName; end?: boolean }[] = [
+  { slug: '', labelKey: 'shared.tab.play', icon: 'paw', end: true },
+  { slug: 'status', labelKey: 'shared.tab.status', icon: 'star' },
+  { slug: 'feed', labelKey: 'shared.tab.feeding', icon: 'food' },
+  { slug: 'health', labelKey: 'shared.tab.health', icon: 'health' },
+  { slug: 'sleep', labelKey: 'shared.tab.sleep', icon: 'moon' },
+  { slug: 'habitat', labelKey: 'shared.tab.habitat', icon: 'room' },
+  { slug: 'chat', labelKey: 'shared.tab.aiChat', icon: 'chat' },
+  { slug: 'voice', labelKey: 'shared.tab.voice', icon: 'sparkles' },
+  { slug: 'diary', labelKey: 'shared.tab.diary', icon: 'diary' },
+  { slug: 'evolution', labelKey: 'shared.tab.evolution', icon: 'evolve' },
 ];
 
 export function PetSubNav({ petId, className = '' }: { petId: string; className?: string }) {
+  const { t } = useApp();
   return (
-    <nav className={`pw-scroll-x mb-5 ${className}`} aria-label="Companion pages">
+    <nav className={`pw-scroll-x mb-5 ${className}`} aria-label={t('shared.tab.navAria')}>
       {PET_TABS.map((tab) => (
         <NavLink
           key={tab.slug}
@@ -26,7 +28,7 @@ export function PetSubNav({ petId, className = '' }: { petId: string; className?
           className={({ isActive }) => `pw-tab ${isActive ? 'pw-tab-active' : ''}`}
         >
           <PixelGlyph name={tab.icon} size={16} />
-          {tab.label}
+          {t(tab.labelKey)}
         </NavLink>
       ))}
     </nav>

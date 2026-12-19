@@ -1,7 +1,9 @@
 import type { ShopItem } from './types';
+import { localizedArray, localizedRecord } from './locale';
+import { localizeItemData } from './localizeCharacters';
 
 /** Shop catalogue: furniture, room themes, clothing, toys, medicine, collectibles and specials. */
-export const ITEMS: ShopItem[] = [
+const RAW_ITEMS: ShopItem[] = [
   // ── Starter habitat ────────────────────────────────────────────────
   { id: 'cozy-mat', name: 'Cozy Mat', category: 'furniture', subtype: 'bed', description: 'A soft round mat for naps. Every pet starts with one.', price: 30, currency: 'coins', rarity: 'common', icon: 'bed', palette: ['#C9A7FF', '#8A6BD6', '#FFF7E0'], slot: 'bed', spriteKey: 'cozy-mat' },
   { id: 'leafy-plant', name: 'Leafy Plant', category: 'furniture', subtype: 'plant', description: 'A cheerful potted plant that brightens any corner.', price: 45, currency: 'coins', rarity: 'common', icon: 'plant', palette: ['#7CC576', '#3F8A55', '#E8A85B'], slot: 'decor', spriteKey: 'leafy-plant' },
@@ -84,7 +86,18 @@ export const ITEMS: ShopItem[] = [
   { id: 'pet-slot-token', name: 'Extra Pet Slot', category: 'special', subtype: 'pet-slot', description: 'Opens one more cozy spot in your home for a new companion.', price: 800, currency: 'coins', rarity: 'rare', icon: 'ticket', palette: ['#FF9AD5', '#C9A7FF', '#FFE066'] },
 ];
 
-export const ITEM_MAP: Record<string, ShopItem> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+const RAW_ITEM_MAP: Record<string, ShopItem> = Object.fromEntries(RAW_ITEMS.map((i) => [i.id, i]));
+
+/** Localize a shop item by object or id. Uses the active engine locale when omitted. */
+export function localizeItem(itemOrId: ShopItem | string, locale?: string): ShopItem {
+  const raw = typeof itemOrId === 'string' ? RAW_ITEM_MAP[itemOrId] : itemOrId;
+  if (!raw) throw new Error(`Unknown item: ${itemOrId}`);
+  return localizeItemData(raw, locale);
+}
+
+export const ITEMS: ShopItem[] = localizedArray(RAW_ITEMS, (item) => localizeItemData(item));
+
+export const ITEM_MAP: Record<string, ShopItem> = localizedRecord(RAW_ITEM_MAP, (item) => localizeItemData(item));
 
 export function getItem(id: string): ShopItem | undefined {
   return ITEM_MAP[id];
@@ -99,7 +112,7 @@ export const STARTER_ITEMS: { itemId: string; quantity: number }[] = [
 ];
 
 /** Items a pet can wear. */
-export const CLOTHING_ITEMS = ITEMS.filter((i) => i.category === 'clothing');
+export const CLOTHING_ITEMS = localizedArray(RAW_ITEMS.filter((i) => i.category === 'clothing'), (item) => localizeItemData(item));
 
 /** Room layout defaults for a new habitat. */
 export const DEFAULT_HABITAT = {

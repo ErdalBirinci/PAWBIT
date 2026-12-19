@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Flag, Zap } from 'lucide-react';
 import { PetCanvas } from '../../components/PetCanvas';
+import { useApp } from '../../lib/store';
 import type { GameProps } from '../contract';
 import { GameHud, GameIntro, GameOver, clampScore, stageBg, useBest, useGameFinish, useKeys, useRafLoop, type Palette5 } from '../shared';
 
@@ -40,10 +41,16 @@ const OPPONENTS: { key: string; name: string; characterId: string; baseSpeed: nu
 ];
 
 const PLACE_POINTS = [230, 170, 120, 80];
-const PLACE_LABEL = ['1st place', '2nd place', '3rd place', '4th place'];
 
 export default function PetRacing({ meta, characterId, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
+  const placeLabel = (n: number) => t(`game.racing.place${n >= 1 && n <= 4 ? n : 4}`);
+  const oppName = (key: string, fallback: string) => {
+    const k = `game.racing.opp.${key}`;
+    const value = t(k);
+    return value === k ? fallback : value;
+  };
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [view, setView] = useState({ score: 0, timeLeft: TIME_LIMIT, playerProgress: 0, racers: [] as Racer[], placement: 0, elapsed: 0 });
   const [best, updateBest] = useBest(meta.id);
@@ -160,7 +167,7 @@ export default function PetRacing({ meta, characterId, characterName, petName, p
   const placeNow = 1 + view.racers.filter((r) => r.progress > view.playerProgress).length;
   const lanes: { key: string; name: string; characterId: string; progress: number; isPlayer: boolean }[] = [
     ...view.racers.map((r) => ({ key: r.key, name: r.name, characterId: r.characterId, progress: r.progress, isPlayer: false })),
-    { key: 'player', name: `${petName} the ${characterName}`, characterId, progress: view.playerProgress, isPlayer: true },
+    { key: 'player', name: t('game.racing.playerName', { pet: petName, character: characterName }), characterId, progress: view.playerProgress, isPlayer: true },
   ];
 
   return (
@@ -173,13 +180,13 @@ export default function PetRacing({ meta, characterId, characterName, petName, p
           scoreCap={scoreCap}
           accent={pal.accent}
           extra={
-            <span className="gm-hud-pill" aria-label="Current position">
-              <Flag size={13} color={pal.accent} /> {PLACE_LABEL[placeNow - 1]} · {Math.round((view.playerProgress / RACE_DISTANCE) * 100)}%
+            <span className="gm-hud-pill" aria-label={t('game.racing.positionAria')}>
+              <Flag size={13} color={pal.accent} /> {placeLabel(placeNow)} · {Math.round((view.playerProgress / RACE_DISTANCE) * 100)}%
             </span>
           }
         />
       )}
-      <div className="gm-stage" style={{ ...stageBg(pal), padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }} role="application" aria-label="Tap quickly to run faster and win the race">
+      <div className="gm-stage" style={{ ...stageBg(pal), padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }} role="application" aria-label={t('game.racing.stageAria')}>
         {/* Checkered finish line */}
         <div style={{ position: 'absolute', top: 0, bottom: 0, right: '8%', width: 14, zIndex: 1, background: 'repeating-conic-gradient(rgba(255,255,255,0.85) 0% 25%, rgba(20,12,48,0.8) 0% 50%) 0 0 / 14px 14px', opacity: 0.85, pointerEvents: 'none' }} />
         <div style={{ position: 'absolute', top: 0, bottom: 0, right: '8%', width: 14, zIndex: 1, background: 'linear-gradient(180deg, transparent, rgba(255,209,102,0.35), transparent)', pointerEvents: 'none' }} />
@@ -201,7 +208,7 @@ export default function PetRacing({ meta, characterId, characterName, petName, p
               {/* lane dashes */}
               <div style={{ position: 'absolute', left: 0, right: '9%', top: '50%', height: 2, background: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.2) 0 14px, transparent 14px 34px)' }} />
               <span style={{ position: 'absolute', left: 10, top: 5, fontSize: 10.5, fontWeight: 800, color: lane.isPlayer ? '#fff' : 'rgba(255,255,255,0.72)', zIndex: 2, textShadow: '0 1px 2px rgba(0,0,0,0.5)', whiteSpace: 'nowrap', maxWidth: '34%', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {lane.isPlayer ? `${lane.name}` : lane.name}
+                {lane.isPlayer ? lane.name : oppName(lane.key, lane.name)}
               </span>
               <span style={{ position: 'absolute', right: '11%', top: 5, fontSize: 10, fontWeight: 800, color: 'rgba(255,255,255,0.62)', zIndex: 2 }}>
                 {Math.round(lane.progress)}m
@@ -216,7 +223,7 @@ export default function PetRacing({ meta, characterId, characterName, petName, p
                   filter: 'drop-shadow(0 6px 6px rgba(0,0,0,0.35))',
                 }}
               >
-                <PetCanvas characterId={lane.characterId} stage="baby" animation={lane.isPlayer ? 'play' : 'idle'} size={62} particles={false} title={lane.name} />
+                <PetCanvas characterId={lane.characterId} stage="baby" animation={lane.isPlayer ? 'play' : 'idle'} size={62} particles={false} title={lane.isPlayer ? lane.name : oppName(lane.key, lane.name)} />
               </div>
             </div>
           ))}
@@ -236,9 +243,9 @@ export default function PetRacing({ meta, characterId, characterName, petName, p
               if (e.detail === 0) tap();
             }}
             style={{ position: 'relative', zIndex: 4, background: `linear-gradient(120deg, ${pal.accent}, var(--primary-2, #ff8fb8))`, color: '#160f33', fontWeight: 800, height: 46, flexShrink: 0, touchAction: 'manipulation' }}
-            aria-label="Run! Tap repeatedly to speed up"
+            aria-label={t('game.racing.runAria')}
           >
-            <Zap size={18} /> RUN! Tap or mash Space / ← →
+            <Zap size={18} /> {t('game.racing.runButton')}
           </button>
         )}
 
@@ -252,14 +259,14 @@ export default function PetRacing({ meta, characterId, characterName, petName, p
             onStart={begin}
             howTo={
               <>
-                <span className="gm-key">Tap RUN! button</span>
-                <span className="gm-key">Space</span>
+                <span className="gm-key">{t('game.key.tapRun')}</span>
+                <span className="gm-key">{t('game.key.space')}</span>
                 <span className="gm-key">← →</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              Tap fast to build speed across the 300 m track against three rivals. 1st place is worth 230 points, 2nd 170, 3rd 120, 4th 80 — plus a speed bonus for a quick finish.
+              {t('game.racing.intro')}
             </p>
           </GameIntro>
         )}
@@ -273,9 +280,9 @@ export default function PetRacing({ meta, characterId, characterName, petName, p
             best={best}
             submitting={submitting}
             onRestart={begin}
-            detail={`${PLACE_LABEL[(view.placement || 4) - 1]} with ${g.current.taps} taps.`}
-            note={view.placement === 1 ? 'Champion of the garden track!' : 'More taps per second means more speed — you can do it!'}
-            label={view.timeLeft > 0 ? 'Race finished!' : undefined}
+            detail={t('game.racing.detail', { place: placeLabel(view.placement || 4), taps: g.current.taps })}
+            note={view.placement === 1 ? t('game.racing.noteWin') : t('game.racing.noteLose')}
+            label={view.timeLeft > 0 ? t('game.racing.labelFinished') : undefined}
           />
         )}
       </div>

@@ -1,3 +1,6 @@
+import { localizedArray } from './locale';
+import { localizeEventData } from './localizeCharacters';
+
 export interface SeasonalEventDef {
   id: string;
   name: string;
@@ -14,7 +17,7 @@ export interface SeasonalEventDef {
   quest: { name: string; description: string; coins: number; gems: number; xp: number };
 }
 
-export const SEASONAL_EVENTS: SeasonalEventDef[] = [
+const RAW_SEASONAL_EVENTS: SeasonalEventDef[] = [
   {
     id: 'winter-wonderland',
     name: 'Winter Wonderland',
@@ -100,6 +103,17 @@ export const SEASONAL_EVENTS: SeasonalEventDef[] = [
     quest: { name: 'Trick or Treat', description: 'Feed a spooky treat to your pet.', coins: 35, gems: 1, xp: 22 },
   },
 ];
+
+const RAW_EVENT_MAP: Record<string, SeasonalEventDef> = Object.fromEntries(RAW_SEASONAL_EVENTS.map((e) => [e.id, e]));
+
+/** Localize a seasonal event by object or id. Uses the active engine locale when omitted. */
+export function localizeEvent(eventOrId: SeasonalEventDef | string, locale?: string): SeasonalEventDef {
+  const raw = typeof eventOrId === 'string' ? RAW_EVENT_MAP[eventOrId] : eventOrId;
+  if (!raw) throw new Error(`Unknown event: ${eventOrId}`);
+  return localizeEventData(raw, locale);
+}
+
+export const SEASONAL_EVENTS: SeasonalEventDef[] = localizedArray(RAW_SEASONAL_EVENTS, (event) => localizeEventData(event));
 
 function monthDay(date: Date): number {
   return (date.getMonth() + 1) * 100 + date.getDate();

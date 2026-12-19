@@ -1,4 +1,6 @@
 import { getCharacter } from './characters';
+import { getEngineLocale, normalizeEngineLocale } from './locale';
+import { formatLocaleText } from './locales/dynamic';
 import type { CharacterConfig, PetState, Stage } from './types';
 
 export const HOUR_MS = 3_600_000;
@@ -176,3 +178,9 @@ export const STAGE_LABELS: Record<Stage, string> = {
 };
 
 export const STAGE_ORDER: Stage[] = ['egg', 'baby', 'child', 'teen', 'adult', 'legendary'];
+
+/** Localized stage name. English output equals STAGE_LABELS. */
+export function localizeStage(stage: Stage, localeInput?: string): string {
+  const locale = normalizeEngineLocale(localeInput ?? getEngineLocale());
+  return formatLocaleText(locale, `stage.${stage}`);
+}

@@ -9,9 +9,11 @@ import {
   applyAction,
   composeDiaryEntry,
   createPet,
-  getCharacter,
   getFood,
   getItem,
+  localizeCharacter,
+  localizeFood,
+  localizeGame,
   nextStageRequirement,
   simulate,
   type CareAction,
@@ -48,6 +50,7 @@ import {
   userTimezone,
 } from '../domain';
 import { HttpError, ah, requireAuth } from '../http';
+import { type Locale } from '../i18n';
 import { cleanText, parseBody, parseParam } from '../validate';
 import type { RouteCtx } from './auth';
 
@@ -69,22 +72,31 @@ const ACTION_TEXTS: Record<string, (detail?: string) => string> = {
   hatch: () => 'Hatched from the egg',
 };
 
+function requestLocale(req: { locale?: string }): Locale {
+  return (req.locale as Locale) || 'en';
+}
+
 export function petsRouter({ db, env }: RouteCtx): Router {
   const r = Router();
 
   // Public catalogue used by the landing page and character selection.
-  r.get('/characters', (_req, res) => {
+  r.get('/characters', (req, res) => {
+    const locale = requestLocale(req);
     res.json({
-      characters: CHARACTERS,
+      characters: CHARACTERS.map((c) => localizeCharacter(c, locale)),
       stages: STAGES,
-      games: GAMES.map((g) => ({ id: g.id, name: g.name, tagline: g.tagline, category: g.category })),
+      games: GAMES.map((g) => {
+        const lg = localizeGame(g, locale);
+        return { id: g.id, name: lg.name, tagline: lg.tagline, category: g.category };
+      }),
     });
   });
 
   r.get('/adoption/options', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const rows = listPetRows(db, userId);
-    const options = CHARACTERS.map((c) => ({ character: c, unlock: characterUnlockInfo(db, userId, c, rows.length) }));
+    const options = CHARACTERS.map((c) => ({ character: localizeCharacter(c, locale), unlock: characterUnlockInfo(db, userId, c, rows.length, locale) }));
     res.json({
       options,
       petCount: rows.length,
@@ -96,6 +108,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
   }));
 
   r.post('/pets/adopt', requireAuth, ah((req, res) => {
+    const locale = requestLocale(req);
     const body = parseBody(z.object({ characterId: z.string().min(1).max(30), name: z.string().trim().min(1, 'Give your companion a name.').max(24, 'Name must be 24 characters or fewer.') }), req.body);
     const character = CHARACTERS.find((c) => c.id === body.characterId);
     if (!character) throw new HttpError(404, 'Unknown companion.', 'not_found');
@@ -103,7 +116,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
     const ctx = contextFor(db, userId, env);
     const result = tx(db, () => {
       const rows = listPetRows(db, userId);
-      const info = characterUnlockInfo(db, userId, character, rows.length);
+      const info = characterUnlockInfo(db, userId, character, rows.length, locale);
       if (!info.canAdopt) throw new HttpError(400, info.reason || 'You cannot adopt this companion yet.', 'cannot_adopt', { unlock: info });
       if (rows.length > 0 && info.coins > 0) {
         addCurrency(db, userId, 'coins', -info.coins, 'adopt', { characterId: character.id });
@@ -111,10 +124,18 @@ export function petsRouter({ db, env }: RouteCtx): Router {
       const pet = createPet(character.id, cleanText(body.name, 24) || character.name, ctx.now, uid(), ctx.dateKey);
       insertPet(db, pet, userId);
       ensureHabitat(db, pet.id, userId);
-      logActivity(db, { petId: pet.id, userId, dateKey: ctx.dateKey, kind: 'adopt', text: `Adopted ${pet.name} the ${character.species}!`, at: ctx.now });
-      const unlocked = evaluateAchievements(db, userId, pet, ctx);
+      logActivity(db, {
+        petId: pet.id,
+        userId,
+        dateKey: ctx.dateKey,
+        kind: 'adopt',
+        text: `Adopted ${pet.name} the ${character.species}!`,
+        i18n: { key: 'adopt', params: { name: pet.name, characterId: character.id } },
+        at: ctx.now,
+      });
+      const unlocked = evaluateAchievements(db, userId, pet, ctx, locale);
       savePet(db, pet, userId);
-      notify(db, userId, 'system', `${pet.name} joined your home!`, `${character.title} is settling in. The egg will hatch in about 20 seconds.`, { petId: pet.id });
+      notify(db, userId, 'system', `${pet.name} joined your home!`, `${character.title} is settling in. The egg will hatch in about 20 seconds.`, { petId: pet.id }, { key: 'joined.title', bodyKey: 'joined.body', params: { name: pet.name, characterId: character.id } });
       trackAnalytics(db, userId, 'pet_adoption', { characterId: character.id, isFirst: rows.length === 0 });
       return { pet, unlocked };
     });
@@ -122,12 +143,13 @@ export function petsRouter({ db, env }: RouteCtx): Router {
       pet: clientPet(db, userId, result.pet),
       unlocked: result.unlocked,
       wallet: getWallet(db, userId),
-      quests: questsFor(db, userId, ctx.dateKey),
+      quests: questsFor(db, userId, ctx.dateKey, locale),
     });
   }));
 
   r.get('/pets', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const ctx = contextFor(db, userId, env);
     const pets = tx(db, () =>
       listPetRows(db, userId).map((row) => {
@@ -137,9 +159,10 @@ export function petsRouter({ db, env }: RouteCtx): Router {
           recordEvolution(db, userId, next, { from: original.stage, to: next.stage, branch: next.branch }, ctx);
         }
         savePet(db, next, userId);
+        const lc = localizeCharacter(next.characterId, locale);
         return {
           ...clientPet(db, userId, next),
-          character: { name: getCharacter(next.characterId).name, species: getCharacter(next.characterId).species, title: getCharacter(next.characterId).title },
+          character: { name: lc.name, species: lc.species, title: lc.title },
           habitat: ensureHabitat(db, next.id, userId),
         };
       }),
@@ -149,6 +172,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
 
   r.get('/pets/:id', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const petId = parseParam(req.params.id, 'pet id');
     const ctx = contextFor(db, userId, env);
     const pet = tx(db, () => {
@@ -161,7 +185,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
       savePet(db, next, userId);
       return next;
     });
-    const character = getCharacter(pet.characterId);
+    const character = localizeCharacter(pet.characterId, locale);
     res.json({
       pet: clientPet(db, userId, pet),
       character: { id: character.id, name: character.name, species: character.species, title: character.title, ability: character.ability, sleep: character.sleep, careTips: character.careTips },
@@ -171,7 +195,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
       nextEvolution: nextStageRequirement(character, pet, ctx.now, ctx.growthSpeed),
       ageHours: ageHours(pet, ctx.now, ctx.growthSpeed),
       wallet: getWallet(db, userId),
-      quests: questsFor(db, userId, ctx.dateKey),
+      quests: questsFor(db, userId, ctx.dateKey, locale),
       dateKey: ctx.dateKey,
       localHour: ctx.localHour,
     });
@@ -179,6 +203,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
 
   r.post('/pets/:id/actions', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const petId = parseParam(req.params.id, 'pet id');
     const body = parseBody(
       z.object({
@@ -202,7 +227,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
       if (action === 'feed') {
         const food = body.foodId ? getFood(body.foodId) : undefined;
         if (!food) throw new HttpError(400, 'Choose a food from your bag.', 'no_food');
-        if (itemCount(db, userId, 'food', food.id) < 1) throw new HttpError(400, `You do not have any ${food.name}. Visit the food shop!`, 'not_owned');
+        if (itemCount(db, userId, 'food', food.id) < 1) throw new HttpError(400, `You do not have any ${localizeFood(food, locale).name}. Visit the food shop!`, 'not_owned');
         foodName = food.name;
       }
       if (action === 'medicine') {
@@ -215,7 +240,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
         recordEvolution(db, userId, before, { from: original.stage, to: before.stage, branch: before.branch }, ctx);
       }
 
-      const outcome = applyAction(before, action, { foodId: body.foodId, itemId: medId }, ctx);
+      const outcome = applyAction(before, action, { foodId: body.foodId, itemId: medId }, ctx, locale);
       const pet = outcome.pet;
 
       if (!outcome.ok) {
@@ -229,19 +254,23 @@ export function petsRouter({ db, env }: RouteCtx): Router {
 
       if (pet.stage !== before.stage) {
         recordEvolution(db, userId, pet, { from: before.stage, to: pet.stage, branch: pet.branch }, ctx);
-        notify(db, userId, 'system', 'A new chapter!', 'Open the evolution gallery to see how your companion has grown.', { petId });
+        notify(db, userId, 'system', 'A new chapter!', 'Open the evolution gallery to see how your companion has grown.', { petId }, { key: 'newChapter.title', bodyKey: 'newChapter.body' });
       }
 
       if (outcome.coinsGained > 0) addCurrency(db, userId, 'coins', outcome.coinsGained, 'care', { action });
 
       const detail = action === 'feed' ? foodName : medId;
       const templates = ACTION_TEXTS[action];
+      const activityParams: Record<string, string | number> = {};
+      if (action === 'feed' && body.foodId) activityParams.foodId = body.foodId;
+      if (action === 'medicine') activityParams.medicineKey = medId || 'medicine';
       logActivity(db, {
         petId,
         userId,
         dateKey: ctx.dateKey,
         kind: action,
         text: templates ? templates(detail) : action,
+        i18n: { key: action, params: activityParams },
         xp: outcome.xpGained,
         at: ctx.now,
       });
@@ -250,7 +279,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
       if (action === 'train') tracks.push('train');
       trackQuest(db, userId, ctx.dateKey, tracks);
 
-      const unlocked = evaluateAchievements(db, userId, pet, ctx);
+      const unlocked = evaluateAchievements(db, userId, pet, ctx, locale);
       savePet(db, pet, userId);
       trackAnalytics(db, userId, 'care_action', { action });
       return {
@@ -265,7 +294,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
         hatched: outcome.hatched,
         pet: clientPet(db, userId, pet),
         wallet: getWallet(db, userId),
-        quests: questsFor(db, userId, ctx.dateKey),
+        quests: questsFor(db, userId, ctx.dateKey, locale),
         achievements: unlocked,
         dateKey: ctx.dateKey,
       };
@@ -275,15 +304,16 @@ export function petsRouter({ db, env }: RouteCtx): Router {
 
   r.post('/pets/:id/hatch', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const petId = parseParam(req.params.id, 'pet id');
     const ctx = contextFor(db, userId, env);
     const result = tx(db, () => {
       const row = getPetRow(db, userId, petId);
       const original = rowToPet(row);
-      const outcome = applyAction(original, 'hatch', {}, ctx);
+      const outcome = applyAction(original, 'hatch', {}, ctx, locale);
       if (outcome.ok) {
         recordEvolution(db, userId, outcome.pet, { from: 'egg', to: 'baby', branch: null }, ctx);
-        const unlocked = evaluateAchievements(db, userId, outcome.pet, ctx);
+        const unlocked = evaluateAchievements(db, userId, outcome.pet, ctx, locale);
         savePet(db, outcome.pet, userId);
         return { ok: true, hatched: true, message: outcome.message, pet: clientPet(db, userId, outcome.pet), unlocked };
       }
@@ -359,7 +389,8 @@ export function petsRouter({ db, env }: RouteCtx): Router {
     const petId = parseParam(req.params.id, 'pet id');
     const row = getPetRow(db, userId, petId);
     const pet = rowToPet(row);
-    const character = getCharacter(pet.characterId);
+    const locale = requestLocale(req);
+    const character = localizeCharacter(pet.characterId, locale);
     const ctx = contextFor(db, userId, env);
     res.json({
       stage: pet.stage,
@@ -386,20 +417,21 @@ export function petsRouter({ db, env }: RouteCtx): Router {
     const requested = Math.max(1, Math.min(60, Number(req.query.days) || 14));
     const days = Math.min(requested, Math.max(1, Math.min(60, ent.diaryHistoryDays)));
     const keys = listDateKeys(ctx.now, userTimezone(db, userId), days);
+    const locale = requestLocale(req);
     const entries = tx(db, () => {
       const out: Record<string, unknown>[] = [];
       for (const dateKey of keys) {
-        const events = activityForDay(db, petId, dateKey);
+        const events = activityForDay(db, petId, dateKey, locale);
         const existing = db.prepare('SELECT * FROM pet_diary_entries WHERE pet_id = ? AND date_key = ?').get(petId, dateKey) as Record<string, unknown> | undefined;
         const isToday = dateKey === ctx.dateKey;
         if (!isToday && events.length === 0 && !existing) continue;
         if (events.length === 0 && !existing && isToday) {
           // Today with no events yet: return a gentle placeholder without storing it.
-          const draft = composeDiaryEntry(pet, dateKey, []);
+          const draft = composeDiaryEntry(pet, dateKey, [], locale);
           out.push({ ...draft, createdAt: ctx.now, updatedAt: ctx.now, eventCount: 0 });
           continue;
         }
-        const draft = composeDiaryEntry(pet, dateKey, events);
+        const draft = composeDiaryEntry(pet, dateKey, events, locale);
         const id = uid();
         db.prepare(
           `INSERT INTO pet_diary_entries (id, pet_id, user_id, date_key, title, body, highlights_json, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -426,6 +458,7 @@ export function petsRouter({ db, env }: RouteCtx): Router {
   // ── Evolution gallery across all pets ──────────────────────────────
   r.get('/evolution/gallery', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const pets = listPetRows(db, userId).map((row) => {
       const p = rowToPet(row);
       return {
@@ -436,10 +469,10 @@ export function petsRouter({ db, env }: RouteCtx): Router {
         branch: p.branch,
         level: p.level,
         history: petEvolutionHistory(db, p.id),
-        branches: getCharacter(p.characterId).branches,
+        branches: localizeCharacter(p.characterId, locale).branches,
       };
     });
-    res.json({ pets, stages: STAGES, characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name, branches: c.branches })) });
+    res.json({ pets, stages: STAGES, characters: CHARACTERS.map((c) => { const lc = localizeCharacter(c, locale); return { id: c.id, name: lc.name, branches: lc.branches }; }) });
   }));
 
   return r;

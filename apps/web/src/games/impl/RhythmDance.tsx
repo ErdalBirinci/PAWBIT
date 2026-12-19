@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { GameProps } from '../contract';
+import { useApp } from '../../lib/store';
 import { GameHud, GameIntro, GameOver, clampScore, stageBg, useBest, useGameFinish, useKeys, useRafLoop, type Palette5 } from '../shared';
 
 const TRAVEL = 1.5; // seconds a note takes to fall to the hit line
@@ -55,6 +56,7 @@ interface GameState {
 
 export default function RhythmDance({ meta, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
   const laneColors = [pal.accent, pal.extra, '#FF8FB8', '#6FE7C8'];
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [view, setView] = useState({ elapsed: 0, timeLeft: 0, total: 1, score: 0, combo: 0, notes: [] as Note[], judge: null as Judge | null, downLane: -1 });
@@ -117,14 +119,14 @@ export default function RhythmDance({ meta, characterName, petName, palette, sco
         s.maxCombo = Math.max(s.maxCombo, s.combo);
         const bonus = s.combo % 10 === 0 ? 2 : 0;
         s.score += 6 + bonus;
-        s.lastJudge = { id: candidate.id, text: bonus ? 'PERFECT! +8' : 'PERFECT!', color: '#FFE066', born: s.elapsed };
+        s.lastJudge = { id: candidate.id, text: bonus ? t('game.rhythm.perfect8') : t('game.rhythm.perfect'), color: '#FFE066', born: s.elapsed };
       } else {
         candidate.result = 'good';
         s.combo += 1;
         s.good += 1;
         s.maxCombo = Math.max(s.maxCombo, s.combo);
         s.score += 4;
-        s.lastJudge = { id: candidate.id, text: 'GOOD', color: '#7FD8FF', born: s.elapsed };
+        s.lastJudge = { id: candidate.id, text: t('game.rhythm.good'), color: '#7FD8FF', born: s.elapsed };
       }
       s.judges.push(s.lastJudge);
       s.judges = s.judges.slice(-3);
@@ -160,7 +162,7 @@ export default function RhythmDance({ meta, characterName, petName, palette, sco
           n.result = 'miss';
           s.miss += 1;
           if (s.combo > 0) {
-            s.lastJudge = { id: n.id, text: 'MISS', color: '#FF8FB8', born: s.elapsed };
+            s.lastJudge = { id: n.id, text: t('game.rhythm.miss'), color: '#FF8FB8', born: s.elapsed };
             s.judges.push(s.lastJudge);
             s.judges = s.judges.slice(-3);
           }
@@ -197,8 +199,8 @@ export default function RhythmDance({ meta, characterName, petName, palette, sco
           scoreCap={scoreCap}
           accent={pal.accent}
           extra={
-            <span className="gm-hud-pill" aria-label="Combo">
-              {view.combo >= 2 ? `Combo x${view.combo}` : 'Combo x0'}
+            <span className="gm-hud-pill" aria-label={t('game.rhythm.comboAria')}>
+              {t('game.combo', { combo: view.combo >= 2 ? view.combo : 0 })}
             </span>
           }
         />
@@ -274,7 +276,7 @@ export default function RhythmDance({ meta, characterName, petName, palette, sco
                 if (e.detail === 0) hitLane(lane);
               }}
               disabled={phase !== 'playing'}
-              aria-label={`Lane ${LANE_LABELS[lane]} pad`}
+              aria-label={t('game.rhythm.laneAria', { lane: LANE_LABELS[lane] })}
               style={{ borderColor: `${laneColors[lane]}88`, color: '#fff', textShadow: '0 2px 0 rgba(10,6,30,0.5)', height: '100%' }}
             >
               <span style={{ display: 'block', width: 26, height: 6, borderRadius: 999, background: laneColors[lane], margin: '0 auto 5px' }} />
@@ -297,12 +299,12 @@ export default function RhythmDance({ meta, characterName, petName, palette, sco
                 <span className="gm-key">F</span>
                 <span className="gm-key">J</span>
                 <span className="gm-key">K</span>
-                <span className="gm-key">or tap the pads</span>
+                <span className="gm-key">{t('game.key.orTapPads')}</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              Hit each gem as it reaches the glowing line. Perfect +6, Good +4, every 10-combo adds +2. The dance speeds up and lasts about 45 seconds.
+              {t('game.rhythm.intro')}
             </p>
           </GameIntro>
         )}
@@ -316,8 +318,8 @@ export default function RhythmDance({ meta, characterName, petName, palette, sco
             best={best}
             submitting={submitting}
             onRestart={begin}
-            detail={`Combo x${g.current.maxCombo} · ${g.current.perfect} perfect, ${g.current.good} good, ${g.current.miss} missed.`}
-            note={g.current.perfect >= 30 ? 'What a performance! The dance floor is yours.' : 'Keep an eye on the hit line — you will nail the rhythm next time.'}
+            detail={t('game.rhythm.detail', { combo: g.current.maxCombo, perfect: g.current.perfect, good: g.current.good, miss: g.current.miss })}
+            note={g.current.perfect >= 30 ? t('game.rhythm.noteGreat') : t('game.rhythm.noteTry')}
           />
         )}
       </div>

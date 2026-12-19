@@ -10,6 +10,7 @@ import { PetCanvas } from '../components/PetCanvas';
 type Mode = 'login' | 'register' | 'verify' | 'forgot' | 'reset';
 
 function AuthShell({ children, pet = 'fixo' }: { children: React.ReactNode; pet?: string }) {
+  const { t } = useApp();
   return (
     <div className="min-h-screen pw-hero-bg relative overflow-hidden">
       <div className="pw-starfield" aria-hidden />
@@ -18,14 +19,14 @@ function AuthShell({ children, pet = 'fixo' }: { children: React.ReactNode; pet?
         <div className="hidden lg:flex flex-col items-center text-center">
           <div className="pw-anim-float">
             <div className="pw-card !rounded-[32px] p-7">
-              <PetCanvas characterId={pet} stage="child" animation="happy" size={210} title="PAWBIT companion" />
+              <PetCanvas characterId={pet} stage="child" animation="happy" size={210} title={t('au.companionTitle')} />
             </div>
           </div>
-          <p className="font-pixel text-xs mt-6 tracking-wider text-[var(--lav)]">A LITTLE FRIEND. A WHOLE NEW WORLD.</p>
+          <p className="font-pixel text-xs mt-6 tracking-wider text-[var(--lav)]">{t('au.tagline')}</p>
           <ul className="mt-5 space-y-2 text-left text-sm pw-muted">
-            <li className="flex gap-2"><Check size={16} className="text-[var(--mint)] shrink-0 mt-0.5" /> Twelve original companions, free first adoption</li>
-            <li className="flex gap-2"><Check size={16} className="text-[var(--mint)] shrink-0 mt-0.5" /> Real-time care that keeps going while you are away</li>
-            <li className="flex gap-2"><Check size={16} className="text-[var(--mint)] shrink-0 mt-0.5" /> AI chats with memory, ten mini-games, evolution</li>
+            <li className="flex gap-2"><Check size={16} className="text-[var(--mint)] shrink-0 mt-0.5" /> {t('au.perk1')}</li>
+            <li className="flex gap-2"><Check size={16} className="text-[var(--mint)] shrink-0 mt-0.5" /> {t('au.perk2')}</li>
+            <li className="flex gap-2"><Check size={16} className="text-[var(--mint)] shrink-0 mt-0.5" /> {t('au.perk3')}</li>
           </ul>
         </div>
         <div className="pw-card p-6 sm:p-8 pw-anim-rise w-full max-w-md mx-auto">{children}</div>
@@ -70,7 +71,7 @@ export default function Auth({ mode }: { mode: Mode }) {
     if (mode === 'verify' && stateEmail) setEmail(stateEmail);
     if (mode === 'reset' && !token) {
       setStatus('error');
-      setStatusMsg('This reset link is missing a token. Request a new link from the forgot password page.');
+      setStatusMsg(t('au.errResetToken'));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
@@ -92,11 +93,11 @@ export default function Auth({ mode }: { mode: Mode }) {
     let alive = true;
     setStatus('working');
     api('/auth/verify-email', { body: { token } })
-      .then(async (res: any) => {
+      .then(async () => {
         if (!alive) return;
         setStatus('done');
         setVerified(true);
-        setStatusMsg(res?.message || 'Email verified. Thank you!');
+        setStatusMsg(t('au.emailVerified'));
         await refresh();
       })
       .catch((err) => {
@@ -114,7 +115,7 @@ export default function Auth({ mode }: { mode: Mode }) {
     e.preventDefault();
     setError(null);
     if (!email.trim() || !password) {
-      setError('Enter your email and password.');
+      setError(t('au.errEnterEmailPass'));
       return;
     }
     setBusy(true);
@@ -129,7 +130,7 @@ export default function Auth({ mode }: { mode: Mode }) {
       }
       const from = (location.state as any)?.from;
       const target = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : hasPets ? '/dashboard' : '/adopt';
-      toast('Welcome back!', 'success');
+      toast(t('au.toastWelcome'), 'success');
       navigate(target, { replace: true });
     } catch (err) {
       setError(errorMessage(err));
@@ -141,13 +142,13 @@ export default function Auth({ mode }: { mode: Mode }) {
   async function onRegister(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!email.trim()) return setError('Enter your email address.');
-    if (password.length < 10) return setError('Your password needs at least 10 characters.');
-    if (password !== confirm) return setError('The two passwords do not match.');
-    if (!agree) return setError('Please accept the Terms of Service, Privacy Policy and Cookie Policy to continue.');
-    if (!ageBand) return setError('Select your age group to create an account.');
-    if (ageBand === 'underage') return setError('PAWBIT accounts are for people aged 13 and older.');
-    if (ageBand === 'minor13' && !parentalConsent) return setError('A parent or guardian must agree to the Terms and Privacy Policy for users aged 13 to 15.');
+    if (!email.trim()) return setError(t('au.errEnterEmail'));
+    if (password.length < 10) return setError(t('au.errPass10'));
+    if (password !== confirm) return setError(t('au.errPassMismatch'));
+    if (!agree) return setError(t('au.errAcceptTerms'));
+    if (!ageBand) return setError(t('au.errAge'));
+    if (ageBand === 'underage') return setError(t('au.errUnderage'));
+    if (ageBand === 'minor13' && !parentalConsent) return setError(t('au.errParental'));
     setBusy(true);
     try {
       const { raw } = await register({
@@ -159,7 +160,7 @@ export default function Auth({ mode }: { mode: Mode }) {
         ageBand,
         parentalConsent: ageBand === 'minor13' ? parentalConsent : undefined,
       });
-      toast('Account created. Welcome to PAWBIT!', 'success');
+      toast(t('au.toastAccountCreated'), 'success');
       const devUrl = raw?.emailVerification?.devVerificationUrl as string | undefined;
       navigate('/verify-email', { state: { email: email.trim(), devVerificationUrl: devUrl }, replace: true });
     } catch (err) {
@@ -172,11 +173,11 @@ export default function Auth({ mode }: { mode: Mode }) {
   async function onForgot(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!email.trim()) return setError('Enter your email address.');
+    if (!email.trim()) return setError(t('au.errEnterEmail'));
     setBusy(true);
     try {
       const res = await api<any>('/auth/forgot-password', { body: { email: email.trim() } });
-      setInfo('If an account exists for that email, a reset link is on its way. Check your inbox and spam folder.');
+      setInfo(t('au.infoForgotSent'));
       if (res?.devResetUrl) setDevLink(res.devResetUrl);
     } catch (err) {
       setError(errorMessage(err));
@@ -188,13 +189,13 @@ export default function Auth({ mode }: { mode: Mode }) {
   async function onReset(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (password.length < 10) return setError('Your new password needs at least 10 characters.');
-    if (password !== confirm) return setError('The two passwords do not match.');
+    if (password.length < 10) return setError(t('au.errNewPass10'));
+    if (password !== confirm) return setError(t('au.errPassMismatch'));
     setBusy(true);
     try {
       await api('/auth/reset-password', { body: { token, password } });
       setMe(null);
-      setInfo('Password updated. You can log in with your new password now.');
+      setInfo(t('au.infoPasswordUpdated'));
       setPassword('');
       setConfirm('');
     } catch (err) {
@@ -206,15 +207,15 @@ export default function Auth({ mode }: { mode: Mode }) {
 
   async function resendVerification() {
     setError(null);
-    if (!email.trim() && !me?.user?.email) return setError('Log in first so we can resend the link to your account email.');
+    if (!email.trim() && !me?.user?.email) return setError(t('au.errLoginFirst'));
     setBusy(true);
     try {
       const res = await api<any>('/auth/resend-verification', { body: { email: email.trim() } });
       if (res?.alreadyVerified) {
         setVerified(true);
-        setInfo('This email is already verified. You can log in.');
+        setInfo(t('au.infoAlreadyVerified'));
       } else {
-        setInfo('Verification email sent. Check your inbox.');
+        setInfo(t('au.infoVerificationSent'));
         if (res?.devVerificationUrl) setDevLink(res.devVerificationUrl);
       }
     } catch (err) {
@@ -243,14 +244,14 @@ export default function Auth({ mode }: { mode: Mode }) {
           <div className="mt-6 text-center" role="status" aria-live="polite">
             {status === 'working' && (
               <p className="flex items-center justify-center gap-2 pw-muted text-sm">
-                <Spinner /> Verifying your email…
+                <Spinner /> {t('au.verifying')}
               </p>
             )}
             {status === 'done' && (
               <div className="space-y-4">
                 <p className="pw-chip pw-chip-mint mx-auto"><Check size={14} /> {statusMsg}</p>
                 <Link to={me ? '/adopt' : '/login'} className="pw-btn w-full">
-                  {me ? 'Continue to adoption' : 'Go to login'} <ArrowRight size={16} />
+                  {me ? t('au.continueAdopt') : t('au.goToLogin')} <ArrowRight size={16} />
                 </Link>
               </div>
             )}
@@ -266,7 +267,7 @@ export default function Auth({ mode }: { mode: Mode }) {
                     navigate('/verify-email', { state: { email }, replace: true });
                   }}
                 >
-                  Request a new link
+                  {t('au.requestNewLink')}
                 </button>
               </div>
             )}
@@ -284,33 +285,33 @@ export default function Auth({ mode }: { mode: Mode }) {
 
             {devLink && (
               <div className="pw-panel p-3.5 text-sm">
-                <p className="font-bold flex items-center gap-1.5"><Sparkles size={15} className="text-[var(--gold)]" /> Development mode</p>
-                <p className="pw-muted text-xs mt-1">Email delivery uses console mode on this server, so no real email was sent. Use the one-time link below.</p>
+                <p className="font-bold flex items-center gap-1.5"><Sparkles size={15} className="text-[var(--gold)]" /> {t('au.devMode')}</p>
+                <p className="pw-muted text-xs mt-1">{t('au.devVerifyText')}</p>
                 <a href={devLink} className="pw-btn pw-btn-sm mt-3 w-full" onClick={(e) => { if (linkToken) { e.preventDefault(); navigate(`/verify-email?token=${encodeURIComponent(linkToken)}`); } }}>
-                  Verify email now
+                  {t('au.verifyNow')}
                 </a>
               </div>
             )}
 
             {!verified && me && (
               <button className="pw-btn pw-btn-secondary w-full" onClick={resendVerification} disabled={busy}>
-                {busy ? <Spinner size={16} /> : <Mail size={16} />} Resend verification email
+                {busy ? <Spinner size={16} /> : <Mail size={16} />} {t('au.resendVerify')}
               </button>
             )}
-            {!verified && !me && <p className="text-xs pw-muted text-center">Log in to resend the verification email.</p>}
+            {!verified && !me && <p className="text-xs pw-muted text-center">{t('au.loginToResend')}</p>}
             <div className="flex flex-wrap justify-center gap-2 pt-1">
               {me && (
                 <Link to="/adopt" className="pw-btn pw-btn-ghost pw-btn-sm">
-                  Skip for now — continue to adoption
+                  {t('au.skipForNow')}
                 </Link>
               )}
               {!me && (
                 <Link to="/login" className="pw-btn pw-btn-ghost pw-btn-sm">
-                  Back to login
+                  {t('au.backToLogin')}
                 </Link>
               )}
             </div>
-            <p className="text-[11px] pw-faint text-center">You can verify later from Settings. Unverified accounts can still play.</p>
+            <p className="text-[11px] pw-faint text-center">{t('au.verifyLaterNote')}</p>
           </div>
         )}
       </AuthShell>
@@ -322,7 +323,7 @@ export default function Auth({ mode }: { mode: Mode }) {
     return (
       <AuthShell pet="lumi">
         <Link to="/login" className="text-xs font-bold pw-muted inline-flex items-center gap-1 hover:text-[var(--text)] mb-4">
-          <ArrowLeft size={13} /> Back to login
+          <ArrowLeft size={13} /> {t('au.backToLogin')}
         </Link>
         <h1 className="text-2xl font-semibold">{t('auth.forgot.title')}</h1>
         <p className="pw-muted text-sm mt-1.5">{t('auth.forgot.sub')}</p>
@@ -334,13 +335,13 @@ export default function Auth({ mode }: { mode: Mode }) {
           {info && <p className="text-sm text-[var(--ok)] font-bold" role="status">{info}</p>}
           {devLink && (
             <div className="pw-panel p-3.5">
-              <p className="font-bold text-sm flex items-center gap-1.5"><Sparkles size={15} className="text-[var(--gold)]" /> Development mode</p>
-              <p className="pw-muted text-xs mt-1">Email delivery is not configured, so use this one-time reset link.</p>
-              <a href={devLink} className="pw-btn pw-btn-sm mt-3 w-full">Open reset link</a>
+              <p className="font-bold text-sm flex items-center gap-1.5"><Sparkles size={15} className="text-[var(--gold)]" /> {t('au.devMode')}</p>
+              <p className="pw-muted text-xs mt-1">{t('au.devResetText')}</p>
+              <a href={devLink} className="pw-btn pw-btn-sm mt-3 w-full">{t('au.openResetLink')}</a>
             </div>
           )}
           <button className="pw-btn w-full" type="submit" disabled={busy}>
-            {busy ? <Spinner size={16} /> : <Mail size={16} />} Send reset link
+            {busy ? <Spinner size={16} /> : <Mail size={16} />} {t('au.sendResetLink')}
           </button>
         </form>
       </AuthShell>
@@ -352,32 +353,32 @@ export default function Auth({ mode }: { mode: Mode }) {
     return (
       <AuthShell pet="lumi">
         <h1 className="text-2xl font-semibold">{t('auth.reset.title')}</h1>
-        <p className="pw-muted text-sm mt-1.5">Choose a strong password with at least 10 characters.</p>
+        <p className="pw-muted text-sm mt-1.5">{t('au.resetStrong')}</p>
         {status === 'error' && <p className="mt-4 text-sm text-[var(--danger)] font-bold" role="alert">{statusMsg}</p>}
         {info && (
           <div className="mt-5 space-y-3">
             <p className="pw-chip pw-chip-mint"><Check size={14} /> {info}</p>
-            <Link to="/login" className="pw-btn w-full">Go to login</Link>
+            <Link to="/login" className="pw-btn w-full">{t('au.goToLogin')}</Link>
           </div>
         )}
         {!info && status !== 'error' && (
           <form className="mt-5 space-y-4" onSubmit={onReset}>
-            <Field label="New password" htmlFor="reset-pass">
+            <Field label={t('au.newPassword')} htmlFor="reset-pass">
               <div className="relative">
-                <input id="reset-pass" className="pw-input pr-11" type={showPass ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 10 characters" />
-                <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 pw-icon-btn !w-8 !h-8 !bg-transparent !border-0" onClick={() => setShowPass((v) => !v)} aria-label={showPass ? 'Hide password' : 'Show password'}>
+                <input id="reset-pass" className="pw-input pr-11" type={showPass ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.password.ph')} />
+                <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 pw-icon-btn !w-8 !h-8 !bg-transparent !border-0" onClick={() => setShowPass((v) => !v)} aria-label={showPass ? t('au.hidePassword') : t('au.showPassword')}>
                   {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </Field>
-            <Field label="Confirm new password" htmlFor="reset-confirm">
+            <Field label={t('au.confirmNewPassword')} htmlFor="reset-confirm">
               <input id="reset-confirm" className="pw-input" type={showPass ? 'text' : 'password'} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
             </Field>
             {error && <p className="text-sm text-[var(--danger)] font-bold" role="alert">{error}</p>}
             <button className="pw-btn w-full" type="submit" disabled={busy}>
-              {busy ? <Spinner size={16} /> : <ShieldCheck size={16} />} Update password
+              {busy ? <Spinner size={16} /> : <ShieldCheck size={16} />} {t('au.updatePassword')}
             </button>
-            <p className="text-[11px] pw-faint text-center">For your safety, all other sessions are signed out.</p>
+            <p className="text-[11px] pw-faint text-center">{t('au.sessionsNote')}</p>
           </form>
         )}
       </AuthShell>
@@ -400,7 +401,7 @@ export default function Auth({ mode }: { mode: Mode }) {
         <Field label={t('auth.email')} htmlFor="auth-email">
           <input id="auth-email" className="pw-input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('auth.email.ph')} required />
         </Field>
-        <Field label={t('auth.password')} htmlFor="auth-password" hint={isRegister ? 'Use 10 or more characters. A passphrase works great.' : undefined}>
+        <Field label={t('auth.password')} htmlFor="auth-password" hint={isRegister ? t('au.passHint') : undefined}>
           <div className="relative">
             <input
               id="auth-password"
@@ -412,42 +413,42 @@ export default function Auth({ mode }: { mode: Mode }) {
               placeholder={t('auth.password.ph')}
               required
             />
-            <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 pw-icon-btn !w-8 !h-8 !bg-transparent !border-0" onClick={() => setShowPass((v) => !v)} aria-label={showPass ? 'Hide password' : 'Show password'}>
+            <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 pw-icon-btn !w-8 !h-8 !bg-transparent !border-0" onClick={() => setShowPass((v) => !v)} aria-label={showPass ? t('au.hidePassword') : t('au.showPassword')}>
               {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
         </Field>
         {isRegister && (
           <>
-            <Field label="Confirm password" htmlFor="auth-confirm">
+            <Field label={t('au.confirmPassword')} htmlFor="auth-confirm">
               <input id="auth-confirm" className="pw-input" type={showPass ? 'text' : 'password'} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
             </Field>
-            <Field label="Age group" htmlFor="auth-age" hint="PAWBIT is for people aged 13 and older. Users aged 13 to 15 need a parent or guardian's agreement.">
+            <Field label={t('au.ageGroup')} htmlFor="auth-age" hint={t('au.ageHint')}>
               <select id="auth-age" className="pw-select" value={ageBand} onChange={(e) => setAgeBand(e.target.value as typeof ageBand)} required>
-                <option value="">Select your age group…</option>
-                <option value="adult">18 or older</option>
-                <option value="minor16">16 or 17 years old</option>
-                <option value="minor13">13 to 15 years old</option>
-                <option value="underage">Under 13</option>
+                <option value="">{t('au.ageSelect')}</option>
+                <option value="adult">{t('au.age18')}</option>
+                <option value="minor16">{t('au.age16')}</option>
+                <option value="minor13">{t('au.age13')}</option>
+                <option value="underage">{t('au.ageUnder13')}</option>
               </select>
             </Field>
             {ageBand === 'underage' && (
               <p className="text-xs text-[var(--danger)] font-bold" role="alert">
-                PAWBIT accounts are for people aged 13 and older. Thank you for being honest — please come back when you are older.
+                {t('au.underageWarning')}
               </p>
             )}
             {ageBand === 'minor13' && (
               <label className="flex items-start gap-2.5 text-xs pw-muted cursor-pointer">
                 <input id="auth-parental" type="checkbox" className="mt-0.5 accent-[var(--primary)]" checked={parentalConsent} onChange={(e) => setParentalConsent(e.target.checked)} required />
                 <span>
-                  I am the parent or legal guardian of this user and I agree to the <Link to="/terms" className="underline text-[var(--lav)]">Terms of Service</Link> and <Link to="/privacy" className="underline text-[var(--lav)]">Privacy Policy</Link> on their behalf. I understand that social discovery and AI chat are off by default.
+                  {t('au.parentConsent1')}<Link to="/terms" className="underline text-[var(--lav)]">{t('au.terms')}</Link>{t('au.parentConsent2')}<Link to="/privacy" className="underline text-[var(--lav)]">{t('au.privacy')}</Link>{t('au.parentConsent3')}
                 </span>
               </label>
             )}
             <label className="flex items-start gap-2.5 text-xs pw-muted cursor-pointer">
               <input id="auth-agree" type="checkbox" className="mt-0.5 accent-[var(--primary)]" checked={agree} onChange={(e) => setAgree(e.target.checked)} required />
               <span>
-                I agree to the <Link to="/terms" className="underline text-[var(--lav)]">Terms of Service</Link>, <Link to="/privacy" className="underline text-[var(--lav)]">Privacy Policy</Link> and <Link to="/cookies" className="underline text-[var(--lav)]">Cookie Policy</Link>. Optional analytics stay off unless I turn them on.
+                {t('au.agree1')}<Link to="/terms" className="underline text-[var(--lav)]">{t('au.terms')}</Link>{t('au.agree2')}<Link to="/privacy" className="underline text-[var(--lav)]">{t('au.privacy')}</Link>{t('au.agree3')}<Link to="/cookies" className="underline text-[var(--lav)]">{t('au.cookies')}</Link>{t('au.agree4')}
               </span>
             </label>
           </>
@@ -461,7 +462,7 @@ export default function Auth({ mode }: { mode: Mode }) {
 
         <button className="pw-btn w-full pw-btn-lg" type="submit" disabled={busy}>
           {busy ? <Spinner size={17} /> : isRegister ? <Heart size={17} /> : <ArrowRight size={17} />}
-          {busy ? 'One moment…' : t(isRegister ? 'auth.submitRegister' : 'auth.submitLogin')}
+          {busy ? t('au.oneMoment') : t(isRegister ? 'auth.submitRegister' : 'auth.submitLogin')}
         </button>
       </form>
 
@@ -477,16 +478,16 @@ export default function Auth({ mode }: { mode: Mode }) {
         {isRegister ? (
           <>
             <span className="pw-muted">{t('auth.haveAccount')} </span>
-            <Link to="/login" className="font-extrabold text-[var(--lav)] hover:underline">Log in</Link>
+            <Link to="/login" className="font-extrabold text-[var(--lav)] hover:underline">{t('au.loginLink')}</Link>
           </>
         ) : (
           <>
             <span className="pw-muted">{t('auth.noAccount')} </span>
-            <Link to="/register" className="font-extrabold text-[var(--lav)] hover:underline">Create an account</Link>
+            <Link to="/register" className="font-extrabold text-[var(--lav)] hover:underline">{t('au.createAccountLink')}</Link>
           </>
         )}
       </div>
-      <p className="text-[11px] pw-faint text-center mt-3">Your first companion is free. No payment details needed.</p>
+      <p className="text-[11px] pw-faint text-center mt-3">{t('au.firstFreeNote')}</p>
     </AuthShell>
   );
 }

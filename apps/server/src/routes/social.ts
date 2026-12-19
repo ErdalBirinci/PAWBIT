@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { socialHappinessMult, getCharacter, getFood, getItem, levelFromXp, simulate } from '@pawbit/engine';
+import { socialHappinessMult, getCharacter, getFood, getItem, levelFromXp, localizeCharacter, localizeFood, localizeItemData, simulate } from '@pawbit/engine';
 import { tx, uid } from '../db';
 import {
   addItem,
@@ -24,8 +24,13 @@ import {
   type PetRow,
 } from '../domain';
 import { HttpError, ah, requireAuth } from '../http';
+import { activityText, reactionLabel, type Locale } from '../i18n';
 import { cleanText, parseBody, parseParam } from '../validate';
 import type { RouteCtx } from './auth';
+
+function requestLocale(req: { locale?: string }): Locale {
+  return (req.locale as Locale) || 'en';
+}
 
 function areFriends(db: RouteCtx['db'], a: string, b: string): boolean {
   return !!db.prepare('SELECT 1 AS x FROM friendships WHERE user_id = ? AND friend_id = ?').get(a, b);
@@ -71,6 +76,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
 
   r.get('/social/overview', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const friendsRows = db
       .prepare(
         `SELECT u.id, u.display_name, p.bio, p.discoverable FROM friendships f JOIN users u ON u.id = f.friend_id JOIN user_profiles p ON p.user_id = u.id
@@ -84,7 +90,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
         displayName: f.display_name,
         bio: f.bio,
         online: false,
-        pet: row ? { ...petSummary(db, row), characterName: getCharacter(row.character_id).name } : null,
+        pet: row ? { ...petSummary(db, row), characterName: localizeCharacter(row.character_id, locale).name } : null,
       };
     });
     const incomingRows = db
@@ -113,7 +119,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
       .slice(0, 8)
       .map((u) => {
         const row = firstPetRow(db, u.id);
-        return { id: u.id, displayName: u.display_name, bio: u.bio, pet: row ? { ...petSummary(db, row), characterName: getCharacter(row.character_id).name } : null };
+        return { id: u.id, displayName: u.display_name, bio: u.bio, pet: row ? { ...petSummary(db, row), characterName: localizeCharacter(row.character_id, locale).name } : null };
       });
     const sentGiftRows = db
       .prepare(
@@ -122,7 +128,11 @@ export function socialRouter({ db, env }: RouteCtx): Router {
       )
       .all(userId) as { id: string; from_user_id: string; to_user_id: string; kind: string; item_id: string; quantity: number; message: string; status: string; created_at: number; to_name: string }[];
     const giftsSent = sentGiftRows
-      .map((g) => ({ ...g, def: getFood(g.item_id) || getItem(g.item_id) || null }))
+      .map((g) => {
+        const food = getFood(g.item_id);
+        const item = food ? undefined : getItem(g.item_id);
+        return { ...g, def: food ? localizeFood(food, locale) : item ? localizeItemData(item, locale) : null };
+      })
       .filter((g) => g.def);
     const feedIds = [userId, ...friendIds];
     const placeholders = feedIds.map(() => '?').join(',');
@@ -142,7 +152,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
         kind: p.kind,
         text: p.text,
         createdAt: p.created_at,
-        pet: petRow ? { ...petSummary(db, petRow), characterName: getCharacter(petRow.character_id).name } : null,
+        pet: petRow ? { ...petSummary(db, petRow), characterName: localizeCharacter(petRow.character_id, locale).name } : null,
       };
     });
     const giftRows = db
@@ -152,7 +162,11 @@ export function socialRouter({ db, env }: RouteCtx): Router {
       )
       .all(userId) as { id: string; from_user_id: string; kind: string; item_id: string; quantity: number; message: string; status: string; created_at: number; from_name: string }[];
     const gifts = giftRows
-      .map((g) => ({ ...g, def: getFood(g.item_id) || getItem(g.item_id) || null }))
+      .map((g) => {
+        const food = getFood(g.item_id);
+        const item = food ? undefined : getItem(g.item_id);
+        return { ...g, def: food ? localizeFood(food, locale) : item ? localizeItemData(item, locale) : null };
+      })
       .filter((g) => g.def);
     res.json({
       friends,
@@ -168,6 +182,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
 
   r.get('/social/search', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const q = cleanText(String(req.query.q || ''), 30);
     if (q.length < 2) return res.json({ results: [] });
     const rows = db
@@ -185,7 +200,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
           displayName: u.display_name,
           bio: u.bio,
           relation: areFriends(db, userId, u.id) ? 'friend' : pending ? (pending.from_user_id === userId ? 'outgoing' : 'incoming') : 'none',
-          pet: row ? { ...petSummary(db, row), characterName: getCharacter(row.character_id).name } : null,
+          pet: row ? { ...petSummary(db, row), characterName: localizeCharacter(row.character_id, locale).name } : null,
         };
       }),
     });
@@ -214,7 +229,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
     const now = Date.now();
     db.prepare("INSERT INTO friend_requests (id, from_user_id, to_user_id, status, created_at) VALUES (?, ?, ?, 'pending', ?)").run(id, userId, body.toUserId, now);
     const me = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name: string };
-    notify(db, body.toUserId, 'friend', 'New friend request', `${me.display_name} would like to be friends!`, { requestId: id, userId });
+    notify(db, body.toUserId, 'friend', 'New friend request', `${me.display_name} would like to be friends!`, { requestId: id, userId }, { key: 'friendRequest.title', bodyKey: 'friendRequest.body', params: { name: me.display_name } });
     trackAnalytics(db, userId, 'friend_request_sent', {});
     res.status(201).json({ ok: true, requestId: id });
   }));
@@ -235,7 +250,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
         db.prepare('INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)').run(request.from_user_id, userId, now);
         db.prepare('INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)').run(userId, request.from_user_id, now);
         const me = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name: string };
-        notify(db, request.from_user_id, 'friend', 'Friend request accepted', `${me.display_name} accepted your friend request!`, { userId });
+        notify(db, request.from_user_id, 'friend', 'Friend request accepted', `${me.display_name} accepted your friend request!`, { userId }, { key: 'friendAccepted.title', bodyKey: 'friendAccepted.body', params: { name: me.display_name } });
       }
       return { ok: true, accepted: body.accept };
     });
@@ -252,6 +267,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
   // ── Visiting a friend's habitat ───────────────────────────────────
   r.post('/social/visit/:id', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const hostId = parseParam(req.params.id, 'user id');
     if (hostId === userId) throw new HttpError(400, 'This is your own home! Visit a friend instead.', 'validation');
     if (!areFriends(db, userId, hostId)) throw new HttpError(403, 'You can only visit friends. Send a friend request first.', 'not_friends');
@@ -269,7 +285,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
       }
 
       const visitorChar = getCharacter(visitorRow.character_id);
-      const hostChar = getCharacter(hostRow.character_id);
+      const hostChar = localizeCharacter(hostRow.character_id, locale);
       const beforeVisitor = rowToPet(visitorRow);
       const visitor = simulate(beforeVisitor, ctx);
       const host = simulate(rowToPet(hostRow), ctx);
@@ -286,15 +302,15 @@ export function socialRouter({ db, env }: RouteCtx): Router {
       host.stats.friendship = Math.min(100, host.stats.friendship + 1);
 
       db.prepare('INSERT INTO pet_visits (visitor_user_id, host_user_id, host_pet_id, created_at) VALUES (?, ?, ?, ?)').run(userId, hostId, host.id, ctx.now);
-      logActivity(db, { petId: visitor.id, userId, dateKey: ctx.dateKey, kind: 'visit', text: `Visited ${host.name}'s home`, xp: 6, at: ctx.now });
-      logActivity(db, { petId: host.id, userId: hostId, dateKey: ctx.dateKey, kind: 'visit', text: `${visitor.name} came to visit`, at: ctx.now });
+      logActivity(db, { petId: visitor.id, userId, dateKey: ctx.dateKey, kind: 'visit', text: `Visited ${host.name}'s home`, i18n: { key: 'visit', params: { host: host.name } }, xp: 6, at: ctx.now });
+      logActivity(db, { petId: host.id, userId: hostId, dateKey: ctx.dateKey, kind: 'visit', text: `${visitor.name} came to visit`, i18n: { key: 'visitedBy', params: { visitor: visitor.name } }, at: ctx.now });
       trackQuest(db, userId, ctx.dateKey, ['visit']);
-      const unlocked = evaluateAchievements(db, userId, visitor, ctx);
+      const unlocked = evaluateAchievements(db, userId, visitor, ctx, locale);
       savePet(db, visitor, userId);
       savePet(db, host, hostId);
       const hostOwner = db.prepare('SELECT display_name FROM users WHERE id = ?').get(hostId) as { display_name: string };
       const visitorOwner = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name: string };
-      notify(db, hostId, 'social', `${visitor.name} visited!`, `${visitorOwner.display_name}'s companion stopped by ${host.name}'s room.`, { petId: host.id });
+      notify(db, hostId, 'social', `${visitor.name} visited!`, `${visitorOwner.display_name}'s companion stopped by ${host.name}'s room.`, { petId: host.id }, { key: 'visit.title', bodyKey: 'visit.body', params: { visitor: visitor.name, owner: visitorOwner.display_name, host: host.name, characterId: hostRow.character_id } });
       const habitatRow = db.prepare('SELECT wallpaper, flooring, placed_json FROM habitats WHERE pet_id = ?').get(host.id) as
         | { wallpaper: string; flooring: string; placed_json: string }
         | undefined;
@@ -320,6 +336,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
   // ── Gifts ─────────────────────────────────────────────────────────
   r.post('/social/gifts', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const body = parseBody(
       z.object({
         toUserId: z.string().min(1).max(60),
@@ -330,21 +347,22 @@ export function socialRouter({ db, env }: RouteCtx): Router {
       req.body,
     );
     if (!areFriends(db, userId, body.toUserId)) throw new HttpError(403, 'You can only send gifts to friends.', 'not_friends');
-    const food = getFood(body.itemId);
-    if (!food) throw new HttpError(400, 'You can only gift food items.', 'invalid_item');
+    const rawFood = getFood(body.itemId);
+    if (!rawFood) throw new HttpError(400, 'You can only gift food items.', 'invalid_item');
+    const food = localizeFood(rawFood, locale);
     const qty = body.quantity || 1;
     const ctx = contextFor(db, userId, env);
     const result = tx(db, () => {
       const fromPet = firstPetRow(db, userId);
-      if (!consumeItem(db, userId, 'food', food.id, qty)) throw new HttpError(400, `You do not have ${qty}× ${food.name} to give.`, 'not_owned');
+      if (!consumeItem(db, userId, 'food', food.id, qty)) throw new HttpError(400, `You do not have ${qty}× ${localizeFood(rawFood, locale).name} to give.`, 'not_owned');
       const id = uid();
       db.prepare('INSERT INTO gifts (id, from_user_id, to_user_id, kind, item_id, quantity, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         id, userId, body.toUserId, 'food', food.id, qty, cleanText(body.message || '', 140), 'sent', ctx.now,
       );
       const me = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name: string };
-      notify(db, body.toUserId, 'gift', 'You received a gift!', `${me.display_name} sent you ${qty}× ${food.name}.`, { giftId: id });
+      notify(db, body.toUserId, 'gift', 'You received a gift!', `${me.display_name} sent you ${qty}× ${food.name}.`, { giftId: id }, { key: 'gift.title', bodyKey: 'gift.body', params: { name: me.display_name, qty, foodId: food.id } });
       if (fromPet) {
-        logActivity(db, { petId: fromPet.id, userId, dateKey: ctx.dateKey, kind: 'gift', text: `Sent ${qty}× ${food.name} as a gift`, at: ctx.now });
+        logActivity(db, { petId: fromPet.id, userId, dateKey: ctx.dateKey, kind: 'gift', text: `Sent ${qty}× ${food.name} as a gift`, i18n: { key: 'giftSent', params: { qty, foodId: food.id } }, at: ctx.now });
       }
       trackQuest(db, userId, ctx.dateKey, ['gift']);
       trackAnalytics(db, userId, 'gift_sent', { foodId: food.id });
@@ -355,6 +373,7 @@ export function socialRouter({ db, env }: RouteCtx): Router {
 
   r.post('/social/gifts/:id/claim', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const giftId = parseParam(req.params.id, 'gift id');
     const ctx = contextFor(db, userId, env);
     const result = tx(db, () => {
@@ -363,8 +382,9 @@ export function socialRouter({ db, env }: RouteCtx): Router {
         | undefined;
       if (!gift || gift.to_user_id !== userId) throw new HttpError(404, 'Gift not found.', 'not_found');
       if (gift.status !== 'sent') throw new HttpError(409, 'This gift was already claimed.', 'already_claimed');
-      const food = getFood(gift.item_id);
-      if (!food) throw new HttpError(400, 'Unknown gift.', 'invalid_item');
+      const rawGiftFood = getFood(gift.item_id);
+      if (!rawGiftFood) throw new HttpError(400, 'Unknown gift.', 'invalid_item');
+      const food = localizeFood(rawGiftFood, locale);
       db.prepare("UPDATE gifts SET status = 'claimed', claimed_at = ? WHERE id = ?").run(ctx.now, gift.id);
       addItem(db, userId, 'food', food.id, gift.quantity);
       let petOut = null;
@@ -378,7 +398,15 @@ export function socialRouter({ db, env }: RouteCtx): Router {
         savePet(db, pet, userId);
         petOut = { id: pet.id, name: pet.name, mood: petSummary(db, { ...petRow, stats_json: JSON.stringify(pet.stats), level: pet.level }).mood };
         const fromName = db.prepare('SELECT display_name FROM users WHERE id = ?').get(gift.from_user_id) as { display_name: string } | undefined;
-        logActivity(db, { petId: pet.id, userId, dateKey: ctx.dateKey, kind: 'gift', text: `Opened a gift of ${food.name} from ${fromName?.display_name || 'a friend'}`, at: ctx.now });
+        logActivity(db, {
+          petId: pet.id,
+          userId,
+          dateKey: ctx.dateKey,
+          kind: 'gift',
+          text: `Opened a gift of ${food.name} from ${fromName?.display_name || 'a friend'}`,
+          i18n: { key: 'giftOpened', params: { foodId: food.id, ...(fromName?.display_name ? { from: fromName.display_name } : {}) } },
+          at: ctx.now,
+        });
       }
       return { ok: true, message: `You opened the gift: ${gift.quantity}× ${food.name}!`, inventory: inventoryRows(db, userId), pet: petOut };
     });
@@ -388,13 +416,14 @@ export function socialRouter({ db, env }: RouteCtx): Router {
   // ── Postcards (generated pet "photos") and reactions ──────────────
   r.post('/social/posts', requireAuth, ah((req, res) => {
     const userId = req.userId!;
+    const locale = requestLocale(req);
     const body = parseBody(z.object({ caption: z.string().max(140).optional() }), req.body);
     const petRow = firstPetRow(db, userId);
     if (!petRow) throw new HttpError(400, 'Adopt a companion before sharing a postcard.', 'no_pet');
     const pet = rowToPet(petRow);
-    const character = getCharacter(pet.characterId);
+    const character = localizeCharacter(pet.characterId, locale);
     const caption = cleanText(body.caption || '', 140);
-    const text = caption || `${pet.name} the ${character.species} says hello from level ${pet.level}!`;
+    const text = caption || activityText(locale, 'postcard', { name: pet.name, species: character.species, level: pet.level });
     const id = uid();
     db.prepare('INSERT INTO feed_posts (id, user_id, pet_id, kind, text, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, userId, petRow.id, 'postcard', text, Date.now());
     res.status(201).json({ ok: true, post: { id, text, kind: 'postcard', createdAt: Date.now(), petId: petRow.id } });
@@ -405,8 +434,8 @@ export function socialRouter({ db, env }: RouteCtx): Router {
     const body = parseBody(z.object({ toUserId: z.string().min(1).max(60), reaction: z.enum(['wave', 'heart', 'star', 'party']) }), req.body);
     if (!areFriends(db, userId, body.toUserId)) throw new HttpError(403, 'You can only send reactions to friends.', 'not_friends');
     const me = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name: string };
-    const labels: Record<string, string> = { wave: 'a friendly wave', heart: 'a warm heart', star: 'a shiny star', party: 'a tiny celebration' };
-    notify(db, body.toUserId, 'social', `${me.display_name} sent a reaction`, `${me.display_name} sent you ${labels[body.reaction]}.`, { reaction: body.reaction, from: userId });
+    const label = reactionLabel('en', body.reaction);
+    notify(db, body.toUserId, 'social', `${me.display_name} sent a reaction`, `${me.display_name} sent you ${label}.`, { reaction: body.reaction, from: userId }, { key: 'reaction.title', bodyKey: 'reaction.body', params: { name: me.display_name, reactionKey: body.reaction } });
     const petRow = firstPetRow(db, userId);
     if (petRow) {
       const pet = rowToPet(petRow);

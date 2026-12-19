@@ -8,12 +8,12 @@ import { PixelIcon } from '../components/PixelIcon';
 
 type TabId = 'food' | 'furniture' | 'clothing' | 'toys' | 'medicine' | 'special' | 'seasonal';
 const TAB_IDS: TabId[] = ['food', 'furniture', 'clothing', 'toys', 'medicine', 'special', 'seasonal'];
-const RARITY_COLOR: Record<string, string> = { common: '#B9B3D6', uncommon: '#6FE7C8', rare: '#7FD8FF', epic: '#C9B8FF', legendary: '#FFD166' };
+const RARITY_CHIP: Record<string, string> = { common: '', uncommon: 'pw-chip-mint', rare: 'pw-chip-lav', epic: 'pw-chip-pink', legendary: 'pw-chip-gold' };
 
 export default function Shop() {
   const { tab: tabParam } = useParams();
   const navigate = useNavigate();
-  const { refresh, toast } = useApp();
+  const { refresh, toast, t } = useApp();
   const tab: TabId = TAB_IDS.includes(tabParam as TabId) ? (tabParam as TabId) : 'food';
   const shop = useAsync<any>(() => api('/shop'), []);
   const [wallet, setWallet] = useState<{ coins: number; gems: number } | null>(null);
@@ -49,7 +49,7 @@ export default function Shop() {
       setWallet(res.wallet);
       setBought(item.id);
       window.setTimeout(() => setBought((cur) => (cur === item.id ? null : cur)), 1400);
-      toast(`Bought ${quantity > 1 ? `${quantity}× ` : ''}${item.name}!`, 'success');
+      toast(t('shop.toast.bought', { item: `${quantity > 1 ? `${quantity}× ` : ''}${item.name}` }), 'success');
       void refresh();
     } catch (err) {
       toast(errorMessage(err), 'error');
@@ -58,17 +58,17 @@ export default function Shop() {
     }
   }
 
-  if (shop.loading && !data) return <PageLoader label="Opening the shop…" />;
+  if (shop.loading && !data) return <PageLoader label={t('shop.loading')} />;
   if (shop.error && !data) return <ErrorBox message={shop.error} onRetry={shop.reload} />;
 
   const tabs = [
-    { id: 'food' as TabId, label: 'Food', count: lists.food.length },
-    { id: 'furniture' as TabId, label: 'Furniture', count: lists.furniture.length },
-    { id: 'clothing' as TabId, label: 'Clothing', count: lists.clothing.length },
-    { id: 'toys' as TabId, label: 'Toys', count: lists.toys.length },
-    { id: 'medicine' as TabId, label: 'Medicine', count: lists.medicine.length },
-    { id: 'special' as TabId, label: 'Special', count: lists.special.length },
-    { id: 'seasonal' as TabId, label: 'Seasonal', count: lists.seasonal.length },
+    { id: 'food' as TabId, label: t('shop.tab.food'), count: lists.food.length },
+    { id: 'furniture' as TabId, label: t('shop.tab.furniture'), count: lists.furniture.length },
+    { id: 'clothing' as TabId, label: t('shop.tab.clothing'), count: lists.clothing.length },
+    { id: 'toys' as TabId, label: t('shop.tab.toys'), count: lists.toys.length },
+    { id: 'medicine' as TabId, label: t('shop.tab.medicine'), count: lists.medicine.length },
+    { id: 'special' as TabId, label: t('shop.tab.special'), count: lists.special.length },
+    { id: 'seasonal' as TabId, label: t('shop.tab.seasonal'), count: lists.seasonal.length },
   ];
 
   const items = lists[tab];
@@ -78,29 +78,29 @@ export default function Shop() {
   return (
     <div className="pw-page">
       <PageHeader
-        eyebrow="Shop"
-        title="Everything for your little world"
-        subtitle="Food, furniture, outfits, toys and seasonal treats. All purchases are checked and charged on the server."
+        eyebrow={t('shop.eyebrow')}
+        title={t('shop.title')}
+        subtitle={t('shop.subtitle')}
         actions={
           <>
-            <Pill tone="gold"><Coins size={12} /> {w.coins} coins</Pill>
-            <Pill tone="lav"><Sparkles size={12} /> {w.gems} gems</Pill>
+            <Pill tone="gold"><Coins size={12} /> {t('shop.coinsCount', { count: w.coins })}</Pill>
+            <Pill tone="lav"><Sparkles size={12} /> {t('shop.gemsCount', { count: w.gems })}</Pill>
           </>
         }
       />
 
       {tab === 'seasonal' && activeEvents.length > 0 && (
-        <div className="grid md:grid-cols-2 gap-4 mb-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
           {activeEvents.map((e: any) => (
             <div key={e.id} className="pw-card p-5 relative overflow-hidden" style={{ background: `linear-gradient(120deg, ${e.accent}33, ${e.accent2}22), var(--card-grad)`, borderColor: `${e.accent}66` }}>
-              <p className="pw-eyebrow mb-1 flex items-center gap-1.5" style={{ color: e.accent }}><CalendarDays size={12} /> Live event</p>
+              <p className="pw-eyebrow mb-1 flex items-center gap-1.5"><CalendarDays size={12} /> {t('shop.liveEvent')}</p>
               <h2 className="font-display font-semibold text-2xl">{e.name}</h2>
               <p className="pw-muted text-sm mt-1.5">{e.description || e.tagline}</p>
               {e.quest && (
                 <div className="pw-panel p-3 mt-3 text-sm">
-                  <p className="font-bold">{e.quest.title || e.quest.name || 'Seasonal challenge'}</p>
+                  <p className="font-bold">{e.quest.title || e.quest.name || t('shop.seasonalChallenge')}</p>
                   <p className="pw-muted text-xs mt-0.5">{e.quest.description}</p>
-                  {e.quest.coins || e.quest.xp ? <p className="text-[11px] pw-faint mt-1">Reward: {e.quest.coins ? `${e.quest.coins} coins` : ''}{e.quest.coins && e.quest.xp ? ' · ' : ''}{e.quest.xp ? `${e.quest.xp} XP` : ''}</p> : null}
+                  {e.quest.coins || e.quest.xp ? <p className="text-[11px] pw-faint mt-1">{t('shop.rewardLabel')}{' '}{e.quest.coins ? t('shop.coinsAmount', { count: e.quest.coins }) : ''}{e.quest.coins && e.quest.xp ? ' · ' : ''}{e.quest.xp ? t('shop.xpAmount', { count: e.quest.xp }) : ''}</p> : null}
                 </div>
               )}
             </div>
@@ -112,7 +112,7 @@ export default function Shop() {
 
       {tab === 'seasonal' && (
         <div className="pw-card p-4 mb-5">
-          <p className="pw-eyebrow mb-2">Event calendar</p>
+          <p className="pw-eyebrow mb-2">{t('shop.eventCalendar')}</p>
           <div className="flex flex-wrap gap-2">
             {allEvents.map((e: any) => (
               <span key={e.id} className={`pw-chip ${e.active ? 'pw-chip-gold' : ''}`}>
@@ -120,25 +120,26 @@ export default function Shop() {
               </span>
             ))}
           </div>
-          <p className="text-xs pw-muted mt-2">Seasonal foods and items appear in the shop only while their event is active. Event dates follow the server’s calendar day in your time zone.</p>
+          <p className="text-xs pw-muted mt-2">{t('shop.eventCalendarHint')}</p>
         </div>
       )}
 
       {items.length === 0 ? (
         <div className="pw-card p-10 text-center">
           <ShoppingBag size={30} className="mx-auto text-[var(--lav)] mb-3" />
-          <p className="font-bold text-lg">{tab === 'seasonal' ? 'No seasonal items right now' : 'Nothing in this category'}</p>
-          <p className="pw-muted text-sm mt-1">{tab === 'seasonal' ? 'Come back when a seasonal event is live — see the calendar above.' : 'Check another tab.'}</p>
+          <p className="font-bold text-lg">{tab === 'seasonal' ? t('shop.noneSeasonalTitle') : t('shop.noneCategoryTitle')}</p>
+          <p className="pw-muted text-sm mt-1">{tab === 'seasonal' ? t('shop.noneSeasonalText') : t('shop.noneCategoryText')}</p>
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {items.map((it: any) => {
             const quantity = qty[it.id] || 1;
             const available = it.available !== false;
             const canAfford = w[it.currency as 'coins' | 'gems'] >= it.price * quantity;
             const isToken = it.id === 'pet-slot-token';
+            const currencyLabel = it.currency === 'gems' ? t('shop.gemsUnit') : t('shop.coinsUnit');
             return (
-              <article key={it.id} className={`pw-card p-4 flex flex-col gap-3 ${available ? 'pw-card-hover' : 'opacity-70'}`}>
+              <article key={it.id} className={`pw-card p-4 flex flex-col gap-3 ${available ? 'pw-card-hover' : ''}`}>
                 <div className="flex items-start gap-3">
                   <div className="w-[62px] h-[62px] rounded-2xl grid place-items-center shrink-0" style={{ background: `radial-gradient(circle at 50% 55%, ${(it.palette?.[0] || '#C9B8FF')}33, transparent 68%), var(--surface)`, border: '1px solid var(--border)' }}>
                     <PixelIcon icon={it.icon} palette={it.palette} size={42} title={it.name} />
@@ -148,7 +149,7 @@ export default function Shop() {
                       <h2 className="font-display font-semibold text-lg leading-tight">{it.name}</h2>
                     </div>
                     <div className="flex flex-wrap gap-1.5 mt-1">
-                      <span className="pw-chip !text-[10px] capitalize" style={{ color: RARITY_COLOR[it.rarity] || undefined, borderColor: `${RARITY_COLOR[it.rarity] || '#888'}55` }}>{it.rarity}</span>
+                      <span className={`pw-chip !text-[10px] capitalize ${RARITY_CHIP[it.rarity] || ''}`}>{it.rarity}</span>
                       <span className="pw-chip !text-[10px] capitalize">{it.category}{it.subtype ? ` · ${it.subtype}` : ''}</span>
                     </div>
                   </div>
@@ -156,22 +157,22 @@ export default function Shop() {
                 <p className="pw-muted text-sm leading-relaxed flex-1">{it.description}</p>
                 {isFood(it) && (
                   <div className="flex flex-wrap gap-1 text-[11px] pw-muted">
-                    <span className="pw-chip !text-[10px]">+{it.hunger} hunger</span>
-                    <span className="pw-chip !text-[10px]">+{it.happiness} happy</span>
-                    {it.health ? <span className="pw-chip !text-[10px]">{it.health > 0 ? '+' : ''}{it.health} health</span> : null}
-                    {it.energy ? <span className="pw-chip !text-[10px]">+{it.energy} energy</span> : null}
+                    <span className="pw-chip !text-[10px]">{t('shop.hungerStat', { value: it.hunger })}</span>
+                    <span className="pw-chip !text-[10px]">{t('shop.happyStat', { value: it.happiness })}</span>
+                    {it.health ? <span className="pw-chip !text-[10px]">{t('shop.healthStat', { sign: it.health > 0 ? '+' : '', value: it.health })}</span> : null}
+                    {it.energy ? <span className="pw-chip !text-[10px]">{t('shop.energyStat', { value: it.energy })}</span> : null}
                   </div>
                 )}
-                {isToken && <p className="text-[11px] pw-chip pw-chip-pink w-max">Adds +1 pet slot (max 2 extra)</p>}
-                {it.event && <p className="text-[11px] pw-faint">Limited to seasonal events</p>}
+                {isToken && <p className="text-[11px] pw-chip pw-chip-pink w-max">{t('shop.tokenNote')}</p>}
+                {it.event && <p className="text-[11px] pw-faint">{t('shop.eventLimited')}</p>}
                 <div className="flex items-center justify-between gap-2 pt-1 border-t" style={{ borderColor: 'var(--border)' }}>
                   <span className="font-display font-semibold text-xl flex items-center gap-1.5">
                     <span aria-hidden style={{ width: 14, height: 14, borderRadius: 999, background: it.currency === 'gems' ? 'linear-gradient(135deg,#7FD8FF,#C9A7FF)' : 'linear-gradient(135deg,#FFE066,#FFB84D)', display: 'inline-block' }} />
                     {it.price * quantity}
-                    <span className="text-[11px] pw-faint font-normal">{it.currency}</span>
+                    <span className="text-[11px] pw-faint font-normal">{currencyLabel}</span>
                   </span>
                   {maxQty(it) > 1 && (
-                    <select className="pw-select !w-auto !py-1 !px-2 !pr-7 text-xs" value={quantity} onChange={(e) => setQty((p) => ({ ...p, [it.id]: Number(e.target.value) }))} aria-label={`Quantity for ${it.name}`}>
+                    <select className="pw-select !w-auto !py-1 !px-2 !pr-7 text-xs" value={quantity} onChange={(e) => setQty((p) => ({ ...p, [it.id]: Number(e.target.value) }))} aria-label={t('shop.quantityAria', { name: it.name })}>
                       {[1, 2, 5, 10].filter((n) => n <= maxQty(it)).map((n) => (
                         <option key={n} value={n}>{n}×</option>
                       ))}
@@ -180,9 +181,9 @@ export default function Shop() {
                 </div>
                 <button className={`pw-btn w-full ${bought === it.id ? 'pw-btn-mint' : canAfford ? '' : 'pw-btn-secondary'}`} disabled={!available || !!busy} onClick={() => buy(it, quantity)}>
                   {busy === it.id ? <Spinner size={16} /> : bought === it.id ? <Check size={16} /> : <ShoppingBag size={16} />}
-                  {!available ? 'Available during its event' : bought === it.id ? 'Added to your bag!' : canAfford ? 'Buy now' : 'Not enough ' + it.currency}
+                  {!available ? t('shop.availableDuringEvent') : bought === it.id ? t('shop.addedToBag') : canAfford ? t('shop.buyNow') : t('shop.notEnough', { currency: currencyLabel })}
                 </button>
-                {isToken && <p className="text-[10px] pw-faint text-center -mt-1">Buying adds the slot immediately to your account.</p>}
+                {isToken && <p className="text-[10px] pw-faint text-center -mt-1">{t('shop.tokenBuyNote')}</p>}
               </article>
             );
           })}
@@ -190,9 +191,9 @@ export default function Shop() {
       )}
 
       <div className="pw-card mt-6 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <p className="text-sm pw-muted">Looking for what you already own? Your bag and purchase history are on the inventory page.</p>
+        <p className="text-sm pw-muted">{t('shop.footerHint')}</p>
         <button className="pw-btn pw-btn-secondary pw-btn-sm shrink-0" onClick={() => navigate('/inventory')}>
-          Open inventory <ArrowRight size={14} />
+          {t('shop.openInventory')} <ArrowRight size={14} />
         </button>
       </div>
     </div>

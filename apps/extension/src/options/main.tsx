@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ExternalLink, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
+import { setEngineLocale } from '@pawbit/engine';
+import { LOCALES, makeT, type Locale } from '../lib/i18n';
 import { sendToBackground } from '../lib/messages';
 import { normalizeBase, savePrefs, type AnimRate, type NotifPrefs, type OverlaySize } from '../lib/storage';
 import { Logo, Spinner, ToastHost, Toggle, useToasts } from '../lib/ui';
@@ -12,6 +14,7 @@ const ALL_SITES = ['http://*/*', 'https://*/*'];
 function Options() {
   const snap = useExtensionState();
   const { toasts, push, dismiss } = useToasts();
+  const [localeState, setLocaleState] = useState<Locale | null>(null);
   const [apiBase, setApiBase] = useState('');
   const [appBase, setAppBase] = useState('');
   const [excludedText, setExcludedText] = useState('');
@@ -58,6 +61,18 @@ function Options() {
 
   const prefs = snap?.prefs;
   const notif: NotifPrefs = useMemo(() => prefs?.notif || { reminders: true, achievements: true, events: true, social: true, browserGreeting: true }, [prefs?.notif]);
+  const locale: Locale = localeState ?? prefs?.locale ?? 'en';
+  setEngineLocale(locale);
+  const t = makeT(locale);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    setEngineLocale(locale);
+  }, [locale]);
+
+  useEffect(() => {
+    if (snap?.prefs.locale) setLocaleState(snap.prefs.locale);
+  }, [snap?.prefs.locale]);
 
   if (!snap || !prefs) {
     return (
@@ -66,7 +81,7 @@ function Options() {
           <Logo />
         </div>
         <div className="opt-card row" style={{ justifyContent: 'center' }}>
-          <Spinner /> <span className="muted small">Loading settings…</span>
+          <Spinner /> <span className="muted small">{t('options.loading')}</span>
         </div>
       </div>
     );
@@ -75,8 +90,8 @@ function Options() {
   const saveConnection = async () => {
     const api = normalizeBase(apiBase);
     const app = normalizeBase(appBase);
-    if (!api) return push('Server URL must start with http:// or https://', 'error');
-    if (!app) return push('Website URL must start with http:// or https://', 'error');
+    if (!api) return push(t('options.connection.errServer'), 'error');
+    if (!app) return push(t('options.connection.errWebsite'), 'error');
     setSavingConn(true);
     try {
       const origin = new URL(api).origin;
@@ -86,7 +101,7 @@ function Options() {
         try {
           const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
           if (!granted) {
-            push('Browser access to that server URL was not granted. Nothing was saved.', 'error');
+            push(t('options.connection.errAccess'), 'error');
             return;
           }
         } catch {
@@ -94,7 +109,7 @@ function Options() {
         }
       }
       await savePrefs({ apiBase: api, appBase: app });
-      push('Connection settings saved.', 'success');
+      push(t('options.connection.saved'), 'success');
       if (changed) await sendToBackground({ type: 'SYNC', force: true });
     } finally {
       setSavingConn(false);
@@ -108,12 +123,12 @@ function Options() {
         const already = await chrome.permissions.contains({ origins: ALL_SITES });
         const granted = already || (await chrome.permissions.request({ origins: ALL_SITES }));
         if (!granted) {
-          push('Site access was not granted, so the floating companion stays off. You can try again any time.', 'error');
+          push(t('options.overlay.errDenied'), 'error');
           setGranting(false);
           return;
         }
       } catch (err) {
-        push(err instanceof Error ? err.message : 'Site access could not be requested.', 'error');
+        push(err instanceof Error ? err.message : t('options.overlay.errRequest'), 'error');
         setGranting(false);
         return;
       }
@@ -122,7 +137,7 @@ function Options() {
     }
     await savePrefs({ overlayEnabled: next });
     await sendToBackground({ type: 'REFRESH_OVERLAY' });
-    push(next ? 'Floating companion enabled. Open or refresh a website to meet your pet there.' : 'Floating companion disabled.', next ? 'success' : 'info');
+    push(next ? t('options.overlay.enabled') : t('options.overlay.disabled'), next ? 'success' : 'info');
   };
 
   const saveExclusions = async () => {
@@ -133,7 +148,7 @@ function Options() {
     await savePrefs({ excludedSites: list });
     setExcludedText(list.join('\n'));
     await sendToBackground({ type: 'REFRESH_OVERLAY' });
-    push(`Saved ${list.length} excluded site${list.length === 1 ? '' : 's'}.`, 'success');
+    push(list.length === 1 ? t('options.overlay.savedOne') : t('options.overlay.savedOther', { count: list.length }), 'success');
   };
 
   const patchPrefs = async (patch: Parameters<typeof savePrefs>[0], message?: string) => {
@@ -147,11 +162,18 @@ function Options() {
   };
 
   const signOut = async () => {
-    if (!window.confirm('Sign out of PAWBIT in this browser?')) return;
+    if (!window.confirm(t('options.account.signOutConfirm'))) return;
     setSigningOut(true);
     const res = await sendToBackground({ type: 'LOGOUT' });
     setSigningOut(false);
-    push(res.ok ? 'Signed out.' : res.error || 'Could not sign out.', res.ok ? 'success' : 'error');
+    push(res.ok ? t('options.account.signedOut') : res.error || t('options.account.signOutFailed'), res.ok ? 'success' : 'error');
+  };
+
+  const changeLocale = async (next: Locale) => {
+    setLocaleState(next);
+    document.documentElement.lang = next;
+    await savePrefs({ locale: next });
+    push(makeT(next)('options.language.saved'), 'success');
   };
 
   const me = snap.me;
@@ -162,124 +184,135 @@ function Options() {
         <div>
           <Logo />
           <h1 className="options-title" style={{ marginTop: 8 }}>
-            Extension settings
+            {t('options.title')}
           </h1>
-          <p className="small muted">Your companion's home inside Chrome.</p>
+          <p className="small muted">{t('options.subtitle')}</p>
         </div>
         <span className="chip chip-lav">v1.0.0</span>
       </div>
 
       <div className="opt-card">
-        <h2>Account</h2>
+        <h2>{t('options.language.title')}</h2>
+        <p>{t('options.language.desc')}</p>
+        <div>
+          <label className="label" htmlFor="opt-locale">
+            {t('options.language.label')}
+          </label>
+          <select id="opt-locale" className="select" value={locale} onChange={(e) => void changeLocale(e.target.value as Locale)}>
+            {LOCALES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="opt-card">
+        <h2>{t('options.account.title')}</h2>
         {snap.token && me ? (
           <>
             <p>
-              Signed in as <span className="bold" style={{ color: 'var(--text)' }}>{me.user.email}</span> · {me.tier === 'premium' ? 'Premium' : 'Free'} plan · Wallet: {me.wallet.coins} coins, {me.wallet.gems} gems
+              {t('options.account.signedInAs')} <span className="bold" style={{ color: 'var(--text)' }}>{me.user.email}</span> · {me.tier === 'premium' ? t('options.account.planPremium') : t('options.account.planFree')} · {t('options.account.wallet', { coins: me.wallet.coins, gems: me.wallet.gems })}
             </p>
             <div className="row wrap" style={{ gap: 6 }}>
               <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/dashboard' })}>
-                <ExternalLink size={12} /> Open PAWBIT
+                <ExternalLink size={12} /> {t('options.account.open')}
               </button>
-              <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'SYNC', force: true }).then((r) => push(r.ok ? 'Synced with the server.' : r.error || 'Sync failed', r.ok ? 'success' : 'error'))}>
-                <RefreshCw size={12} /> Sync now
+              <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'SYNC', force: true }).then((r) => push(r.ok ? t('options.account.synced') : r.error || t('options.account.syncFailed'), r.ok ? 'success' : 'error'))}>
+                <RefreshCw size={12} /> {t('options.account.syncNow')}
               </button>
               <button className="btn btn-danger btn-sm" disabled={signingOut} onClick={() => void signOut()}>
-                {signingOut ? <Spinner /> : <LogOut size={12} />} Sign out
+                {signingOut ? <Spinner /> : <LogOut size={12} />} {t('options.account.signOut')}
               </button>
             </div>
           </>
         ) : (
-          <p>
-            You are not signed in. Click the PAWBIT icon in the Chrome toolbar to sign in or create an account. Your pets, inventory and progress live on the PAWBIT server and sync across devices.
-          </p>
+          <p>{t('options.account.notSignedIn')}</p>
         )}
       </div>
 
       <div className="opt-card">
-        <h2>Connection</h2>
-        <p>The extension only talks to the server URL below. AI provider keys and payment secrets stay on the server and are never stored in the extension.</p>
+        <h2>{t('options.connection.title')}</h2>
+        <p>{t('options.connection.desc')}</p>
         <div className="opt-row">
           <div>
             <label className="label" htmlFor="opt-api">
-              PAWBIT server URL
+              {t('options.connection.serverUrl')}
             </label>
             <input id="opt-api" className="input" type="url" value={apiBase} onChange={(e) => setApiBase(e.target.value)} spellCheck={false} placeholder="http://localhost:8787" />
           </div>
           <div>
             <label className="label" htmlFor="opt-app">
-              PAWBIT website URL
+              {t('options.connection.websiteUrl')}
             </label>
             <input id="opt-app" className="input" type="url" value={appBase} onChange={(e) => setAppBase(e.target.value)} spellCheck={false} placeholder="http://localhost:5173" />
           </div>
         </div>
         <div className="row">
           <button className="btn btn-sm" disabled={savingConn} onClick={() => void saveConnection()}>
-            {savingConn ? <Spinner /> : null} Save connection
+            {savingConn ? <Spinner /> : null} {t('options.connection.save')}
           </button>
-          <span className="tiny faint">Your sign-in token is stored locally and only sent to the server URL above. If you change the server, sign out and back in on the new one.</span>
+          <span className="tiny faint">{t('options.connection.tokenNote')}</span>
         </div>
       </div>
 
       <div className="opt-card">
         <div className="row-between">
-          <h2>Floating companion on websites</h2>
-          <Toggle checked={prefs.overlayEnabled} onChange={(v) => void setOverlayEnabled(v)} label="Floating companion" />
+          <h2>{t('options.overlay.title')}</h2>
+          <Toggle checked={prefs.overlayEnabled} onChange={(v) => void setOverlayEnabled(v)} label={t('options.overlay.toggle')} />
         </div>
-        <p>
-          When enabled, a small pixel pet appears on http and https pages you visit, so you can see and interact with your companion while browsing. It is off by default and needs your permission for site access.
-        </p>
+        <p>{t('options.overlay.desc')}</p>
         <div className="row wrap" style={{ gap: 6 }}>
           <span className={`chip ${siteAccess ? 'chip-mint' : ''}`}>
-            <ShieldCheck size={11} /> Site access: {granting ? 'asking…' : siteAccess ? 'granted' : 'not granted'}
+            <ShieldCheck size={11} /> {t('options.overlay.siteAccess', { status: granting ? t('options.overlay.statusAsking') : siteAccess ? t('options.overlay.statusGranted') : t('options.overlay.statusNotGranted') })}
           </span>
-          <span className="chip chip-lav">{snap.activePet ? `Companion: ${snap.activePet.pet.name}` : 'No companion yet'}</span>
-          <span className="chip">{prefs.overlayEnabled && snap.token && snap.activePet ? (siteAccess ? 'Will show on allowed sites' : 'Waiting for site access') : 'Off'}</span>
+          <span className="chip chip-lav">{snap.activePet ? t('options.overlay.companion', { name: snap.activePet.pet.name }) : t('options.overlay.noCompanion')}</span>
+          <span className="chip">{prefs.overlayEnabled && snap.token && snap.activePet ? (siteAccess ? t('options.overlay.willShow') : t('options.overlay.waitingAccess')) : t('options.overlay.statusOff')}</span>
         </div>
         {snap.activePet && (
-          <p className="tiny faint">
-            On pages: drag the pet to move it, click it for a small care menu (snack, pet, water, hide on this site, open side panel). It never reads page content, forms, keystrokes or browsing history — only the site's hostname is checked locally against your exclusion list.
-          </p>
+          <p className="tiny faint">{t('options.overlay.usageNote')}</p>
         )}
 
         <div>
           <label className="label" htmlFor="opt-excluded">
-            Excluded sites (one hostname per line — subdomains are included automatically)
+            {t('options.overlay.excludedLabel')}
           </label>
-          <textarea id="opt-excluded" className="textarea" value={excludedText} onChange={(e) => setExcludedText(e.target.value)} placeholder={'mail.google.com\n*.bank.example\nintranet.company.com'} spellCheck={false} />
+          <textarea id="opt-excluded" className="textarea" value={excludedText} onChange={(e) => setExcludedText(e.target.value)} placeholder={t('options.overlay.excludedPlaceholder')} spellCheck={false} />
           <div className="row" style={{ marginTop: 6 }}>
             <button className="btn btn-secondary btn-sm" onClick={() => void saveExclusions()}>
-              Save excluded sites
+              {t('options.overlay.saveExcluded')}
             </button>
-            <span className="tiny faint">The pet also never appears on Chrome's own pages or the Chrome Web Store.</span>
+            <span className="tiny faint">{t('options.overlay.excludedNote')}</span>
           </div>
         </div>
 
         <div className="opt-row">
           <div>
             <label className="label" htmlFor="opt-size">
-              Companion size
+              {t('options.overlay.size')}
             </label>
             <select id="opt-size" className="select" value={prefs.size} onChange={(e) => void patchPrefs({ size: e.target.value as OverlaySize })}>
-              <option value="small">Small (72 px)</option>
-              <option value="medium">Medium (96 px)</option>
-              <option value="large">Large (132 px)</option>
+              <option value="small">{t('options.overlay.sizeSmall')}</option>
+              <option value="medium">{t('options.overlay.sizeMedium')}</option>
+              <option value="large">{t('options.overlay.sizeLarge')}</option>
             </select>
           </div>
           <div>
             <label className="label" htmlFor="opt-anim">
-              Animation energy
+              {t('options.overlay.anim')}
             </label>
             <select id="opt-anim" className="select" value={prefs.animRate} onChange={(e) => void patchPrefs({ animRate: e.target.value as AnimRate })}>
-              <option value="calm">Calm — slow and gentle</option>
-              <option value="normal">Normal — lively idle</option>
-              <option value="lively">Lively — bouncy and wandering</option>
+              <option value="calm">{t('options.overlay.animCalm')}</option>
+              <option value="normal">{t('options.overlay.animNormal')}</option>
+              <option value="lively">{t('options.overlay.animLively')}</option>
             </select>
           </div>
         </div>
 
         <div>
           <label className="label" htmlFor="opt-opacity">
-            Transparency — {Math.round(prefs.opacity * 100)}%
+            {t('options.overlay.opacity', { percent: Math.round(prefs.opacity * 100) })}
           </label>
           <div className="range-row">
             <input
@@ -296,84 +329,84 @@ function Options() {
 
         <Toggle
           checked={prefs.pageAware}
-          onChange={(v) => void patchPrefs({ pageAware: v }, v ? 'Gentle nudges on.' : 'Gentle nudges off.')}
-          label="Gentle nudges while you browse"
-          description="If you pause for a minute, your pet may show a small speech bubble when it is hungry, thirsty or missing you. It only uses your pet's real stats — never page content."
+          onChange={(v) => void patchPrefs({ pageAware: v }, v ? t('options.overlay.nudgesOn') : t('options.overlay.nudgesOff'))}
+          label={t('options.overlay.nudges')}
+          description={t('options.overlay.nudgesDesc')}
         />
         <div className="row">
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => {
-              void patchPrefs({ position: null }, 'Companion position reset to the bottom-right corner.');
+              void patchPrefs({ position: null }, t('options.overlay.positionReset'));
             }}
           >
-            Reset companion position
+            {t('options.overlay.resetPosition')}
           </button>
         </div>
       </div>
 
       <div className="opt-card">
-        <h2>Browser notifications</h2>
-        <p>Notifications respect these switches. They are stored in the extension on this device, and reminders are sent at most once per condition every few hours.</p>
-        <Toggle checked={notif.reminders} onChange={(v) => void setNotif('reminders', v)} label="Care reminders" description="A friendly nudge when your pet is hungry, thirsty, sleepy, bored or unwell." />
-        <Toggle checked={notif.achievements} onChange={(v) => void setNotif('achievements', v)} label="Achievements and evolutions" description="Celebrate newly unlocked achievements, hatches and evolutions from care actions." />
-        <Toggle checked={notif.events} onChange={(v) => void setNotif('events', v)} label="Seasonal events" description="One notice when a seasonal event like Winter Wonderland begins." />
-        <Toggle checked={notif.social} onChange={(v) => void setNotif('social', v)} label="Friends and gifts" description="New friend requests, gifts and visits from your friends." />
-        <Toggle checked={notif.browserGreeting} onChange={(v) => void setNotif('browserGreeting', v)} label="Browser startup greeting" description="A short hello from your pet once a day when Chrome starts." />
+        <h2>{t('options.notif.title')}</h2>
+        <p>{t('options.notif.desc')}</p>
+        <Toggle checked={notif.reminders} onChange={(v) => void setNotif('reminders', v)} label={t('options.notif.reminders')} description={t('options.notif.remindersDesc')} />
+        <Toggle checked={notif.achievements} onChange={(v) => void setNotif('achievements', v)} label={t('options.notif.achievements')} description={t('options.notif.achievementsDesc')} />
+        <Toggle checked={notif.events} onChange={(v) => void setNotif('events', v)} label={t('options.notif.events')} description={t('options.notif.eventsDesc')} />
+        <Toggle checked={notif.social} onChange={(v) => void setNotif('social', v)} label={t('options.notif.social')} description={t('options.notif.socialDesc')} />
+        <Toggle checked={notif.browserGreeting} onChange={(v) => void setNotif('browserGreeting', v)} label={t('options.notif.greeting')} description={t('options.notif.greetingDesc')} />
       </div>
 
       <div className="opt-card">
-        <h2>Permissions — what and why</h2>
+        <h2>{t('options.perms.title')}</h2>
         <div className="perm-list">
           <div className="perm-item">
             <code>storage</code>
-            <span>Keeps your sign-in token, cached pet state and your extension preferences (overlay, exclusions, notifications) in Chrome's local storage.</span>
+            <span>{t('options.perms.storage')}</span>
           </div>
           <div className="perm-item">
             <code>sidePanel</code>
-            <span>Shows the full PAWBIT companion experience in Chrome's side panel.</span>
+            <span>{t('options.perms.sidePanel')}</span>
           </div>
           <div className="perm-item">
             <code>notifications</code>
-            <span>Shows care reminders, achievement and evolution notices, and the optional startup greeting.</span>
+            <span>{t('options.perms.notifications')}</span>
           </div>
           <div className="perm-item">
             <code>alarms</code>
-            <span>Schedules the once-a-minute pet sync and the reminder check. MV3 service workers sleep, so alarms wake them briefly.</span>
+            <span>{t('options.perms.alarms')}</span>
           </div>
           <div className="perm-item">
             <code>activeTab</code>
-            <span>Lets the popup use the current tab's window when you open the side panel or the website.</span>
+            <span>{t('options.perms.activeTab')}</span>
           </div>
           <div className="perm-item">
             <code>scripting</code>
-            <span>Injects the optional floating companion into a tab only after you enable it and grant site access. Nothing is injected while it is off.</span>
+            <span>{t('options.perms.scripting')}</span>
           </div>
           <div className="perm-item">
             <code>localhost:8787</code>
-            <span>Lets the extension talk to the local PAWBIT API server. A different server URL needs your permission or CORS approval when you save it.</span>
+            <span>{t('options.perms.localhost')}</span>
           </div>
           <div className="perm-item">
-            <code>optional site access</code>
-            <span>Requested only when you turn on the floating companion. Used only to show and update the companion on pages you visit. No page text, forms, passwords, keystrokes or browsing history are read, stored or sent.</span>
+            <code>{t('options.perms.optionalSiteAccess')}</code>
+            <span>{t('options.perms.optionalSiteAccessDesc')}</span>
           </div>
         </div>
       </div>
 
       <div className="save-bar" style={{ flexWrap: 'wrap', gap: 8 }}>
         <span className="tiny muted">
-          PAWBIT Chrome Extension v1.0.0 · Local-first prefs, server-authoritative pet. Support and privacy requests:{' '}
+          {t('options.footer.note')}{' '}
           <a href="mailto:erdalbirinci@gmail.com" style={{ textDecoration: 'underline' }}>erdalbirinci@gmail.com</a>
         </span>
         <span className="row" style={{ gap: 6 }}>
           <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/privacy' })}>
-            Privacy policy <ExternalLink size={12} />
+            {t('options.footer.privacy')} <ExternalLink size={12} />
           </button>
           <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/terms' })}>
-            Terms <ExternalLink size={12} />
+            {t('options.footer.terms')} <ExternalLink size={12} />
           </button>
           <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/cookies' })}>
-            Cookies <ExternalLink size={12} />
+            {t('options.footer.cookies')} <ExternalLink size={12} />
           </button>
         </span>
       </div>

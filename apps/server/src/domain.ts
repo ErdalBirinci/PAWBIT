@@ -2,6 +2,10 @@ import {
   ACHIEVEMENTS,
   CHARACTERS,
   DAILY_QUESTS,
+  getFood,
+  localizeAchievement,
+  localizeCharacter,
+  localizeQuest,
   DEFAULT_HABITAT,
   type AchievementCondition,
   type CareContext,
@@ -22,6 +26,7 @@ import type { DB } from './db';
 import { uid } from './db';
 import type { Env } from './env';
 import { HttpError } from './http';
+import { localizeActivityText, tMessage, type Locale } from './i18n';
 
 export type Tier = 'free' | 'premium';
 
@@ -229,6 +234,12 @@ export function consumeItem(db: DB, userId: string, kind: 'food' | 'item', itemI
 
 // ── Notifications, activity, analytics ───────────────────────────────
 
+export interface NotifyI18n {
+  key: string;
+  bodyKey?: string;
+  params?: Record<string, string | number>;
+}
+
 export function notify(
   db: DB,
   userId: string,
@@ -236,6 +247,7 @@ export function notify(
   title: string,
   body: string,
   data: Record<string, unknown> = {},
+  i18n?: NotifyI18n,
 ): void {
   const settings = getSettings(db, userId);
   const gate: Record<string, string | undefined> = {
@@ -249,26 +261,38 @@ export function notify(
   };
   const key = gate[kind];
   if (key && settings[key] === 0 && kind !== 'evolution') return;
+  const stored = i18n ? { ...data, __i18n: i18n } : data;
   db.prepare('INSERT INTO notifications (user_id, kind, title, body, data_json, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
     userId,
     kind,
     title,
     body,
-    JSON.stringify(data),
+    JSON.stringify(stored),
     Date.now(),
   );
 }
 
 export function logActivity(
   db: DB,
-  entry: { petId: string; userId: string; dateKey: string; kind: string; text: string; xp?: number; coins?: number; at?: number },
+  entry: {
+    petId: string;
+    userId: string;
+    dateKey: string;
+    kind: string;
+    text: string;
+    i18n?: { key: string; params?: Record<string, string | number> };
+    xp?: number;
+    coins?: number;
+    at?: number;
+  },
 ): void {
+  const stored = entry.i18n ? JSON.stringify({ __pawbitActivity: true, en: entry.text, i18n: entry.i18n }) : entry.text;
   db.prepare('INSERT INTO activity_log (pet_id, user_id, date_key, kind, text, xp, coins, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
     entry.petId,
     entry.userId,
     entry.dateKey,
     entry.kind,
-    entry.text,
+    stored,
     entry.xp || 0,
     entry.coins || 0,
     entry.at || Date.now(),
@@ -464,9 +488,21 @@ export function recordEvolution(
     petId: pet.id,
     stage: evo.to,
     branch: evo.branch,
+  }, {
+    key: evo.to === 'baby' ? 'hatched.title' : 'evolved.title',
+    bodyKey: evo.branch ? 'evolved.branchBody' : 'evolved.growBody',
+    params: { name: pet.name, stage: evo.to, branch: evo.branch || '', branchId: evo.branch || '', characterId: pet.characterId },
   });
-  logActivity(db, { petId: pet.id, userId, dateKey: ctx.dateKey, kind: 'evolve', text: evo.to === 'baby' ? 'Hatched from the egg!' : `Evolved into a ${evo.to}${evo.branch ? ` (${evo.branch})` : ''}!`, at: ctx.now });
-  notify(db, userId, 'event', `${pet.name} grew up!`, 'Tap to watch the evolution celebration.', { petId: pet.id, stage: evo.to });
+  logActivity(db, {
+    petId: pet.id,
+    userId,
+    dateKey: ctx.dateKey,
+    kind: 'evolve',
+    text: evo.to === 'baby' ? 'Hatched from the egg!' : `Evolved into a ${evo.to}${evo.branch ? ` (${evo.branch})` : ''}!`,
+    i18n: evo.to === 'baby' ? { key: 'hatch' } : { key: evo.branch ? 'evolveBranch' : 'evolve', params: { stage: evo.to, branchId: evo.branch || '', characterId: pet.characterId } },
+    at: ctx.now,
+  });
+  notify(db, userId, 'event', `${pet.name} grew up!`, 'Tap to watch the evolution celebration.', { petId: pet.id, stage: evo.to }, { key: 'grewUp.title', bodyKey: 'grewUp.body', params: { name: pet.name } });
 }
 
 export function petEquipped(db: DB, petId: string): string[] {
@@ -534,7 +570,7 @@ export function trackQuest(db: DB, userId: string, dateKey: string, tracks: stri
   }
 }
 
-export function questsFor(db: DB, userId: string, dateKey: string): Record<string, unknown>[] {
+export function questsFor(db: DB, userId: string, dateKey: string, locale: Locale = 'en'): Record<string, unknown>[] {
   const rows = db.prepare('SELECT quest_id, progress, claimed_at FROM quest_progress WHERE user_id = ? AND quest_date = ?').all(userId, dateKey) as {
     quest_id: string;
     progress: number;
@@ -544,10 +580,11 @@ export function questsFor(db: DB, userId: string, dateKey: string): Record<strin
   return DAILY_QUESTS.map((q) => {
     const r = map.get(q.id);
     const progress = Math.min(q.target, r?.progress || 0);
+    const localized = localizeQuest(q, locale);
     return {
       id: q.id,
-      name: q.name,
-      description: q.description,
+      name: localized.name,
+      description: localized.description,
       target: q.target,
       progress,
       coins: q.coins,
@@ -572,9 +609,11 @@ export interface AchievementView {
   unlockedAt: number | null;
 }
 
-export function allAchievementDefs(): AchievementView[] {
-  const base: AchievementView[] = ACHIEVEMENTS.map((a) => ({ ...a, unlockedAt: null }));
-  const personal: AchievementView[] = CHARACTERS.map((c) => ({
+export function allAchievementDefs(locale: Locale = 'en'): AchievementView[] {
+  const base: AchievementView[] = ACHIEVEMENTS.map((a) => ({ ...localizeAchievement(a, locale), unlockedAt: null }));
+  const personal: AchievementView[] = CHARACTERS.map((raw) => {
+    const c = localizeCharacter(raw.id, locale);
+    return {
     id: c.personalAchievement.id,
     name: c.personalAchievement.name,
     description: c.personalAchievement.description,
@@ -586,17 +625,18 @@ export function allAchievementDefs(): AchievementView[] {
     characterId: c.id,
     condition: { type: 'character_game' as const, characterId: c.id, gameId: c.personalAchievement.gameId, count: c.personalAchievement.count },
     unlockedAt: null,
-  }));
+    };
+  });
   return [...base, ...personal];
 }
 
-export function achievementsFor(db: DB, userId: string): AchievementView[] {
+export function achievementsFor(db: DB, userId: string, locale: Locale = 'en'): AchievementView[] {
   const unlocked = db.prepare('SELECT achievement_id, unlocked_at FROM user_achievements WHERE user_id = ?').all(userId) as {
     achievement_id: string;
     unlocked_at: number;
   }[];
   const map = new Map(unlocked.map((u) => [u.achievement_id, u.unlocked_at]));
-  return allAchievementDefs().map((d) => ({ ...d, unlockedAt: map.get(d.id) ?? null }));
+  return allAchievementDefs(locale).map((d) => ({ ...d, unlockedAt: map.get(d.id) ?? null }));
 }
 
 /** Evaluate every achievement for the user and their pets. Awards are idempotent via the unique key. */
@@ -605,9 +645,10 @@ export function evaluateAchievements(
   userId: string,
   activePet: PetState | null,
   ctx: CareContext,
+  locale: Locale = 'en',
 ): { id: string; name: string; coins: number; gems: number; xp: number }[] {
   const already = new Set((db.prepare('SELECT achievement_id FROM user_achievements WHERE user_id = ?').all(userId) as { achievement_id: string }[]).map((r) => r.achievement_id));
-  const defs = allAchievementDefs().filter((d) => !already.has(d.id));
+  const defs = allAchievementDefs(locale).filter((d) => !already.has(d.id));
   if (defs.length === 0) return [];
 
   const petRow = activePet ? getPetRow(db, userId, activePet.id) : undefined;
@@ -686,7 +727,8 @@ export function evaluateAchievements(
         activePet.level = levelFromXp(activePet.experience);
       }
     }
-    notify(db, userId, 'achievement', `Achievement unlocked: ${def.name}`, def.description, { achievementId: def.id });
+    const englishName = localizeAchievement(def.id, 'en')?.name || CHARACTERS.find((c) => c.personalAchievement.id === def.id)?.personalAchievement.name || def.name;
+    notify(db, userId, 'achievement', `Achievement unlocked: ${englishName}`, def.description, { achievementId: def.id }, { key: 'achievement.title', bodyKey: 'achievement.body', params: { name: englishName, achievementId: def.id } });
     trackAnalytics(db, userId, 'achievement_unlocked', { achievementId: def.id });
     newly.push({ id: def.id, name: def.name, coins: def.coins, gems: def.gems, xp: def.xp });
   }
@@ -701,19 +743,19 @@ export function petSlotsFor(db: DB, userId: string): number {
   return ent.petSlots + (user?.extra_pet_slots || 0);
 }
 
-export function characterUnlockInfo(db: DB, userId: string, character: CharacterConfig, petCount: number): { owned: boolean; canAdopt: boolean; reason?: string; coins: number; level: number } {
+export function characterUnlockInfo(db: DB, userId: string, character: CharacterConfig, petCount: number, locale: Locale = 'en'): { owned: boolean; canAdopt: boolean; reason?: string; coins: number; level: number } {
   const owned = !!db.prepare('SELECT 1 AS x FROM pets WHERE user_id = ? AND character_id = ?').get(userId, character.id);
   const slots = petSlotsFor(db, userId);
   const pets = listPetRows(db, userId).map(rowToPet);
   const maxLevel = pets.reduce((m, p) => Math.max(m, p.level), 0);
-  if (owned) return { owned: true, canAdopt: false, reason: 'You already adopted this companion.', coins: 0, level: 0 };
+  if (owned) return { owned: true, canAdopt: false, reason: tMessage(locale, 'You already adopted this companion.'), coins: 0, level: 0 };
   if (petCount === 0) return { owned: false, canAdopt: true, coins: 0, level: 0 };
   if (petCount >= slots) {
     const ent = entitlementsFor(db, userId);
     return {
       owned: false,
       canAdopt: false,
-      reason: `Your home has ${slots} pet slot${slots === 1 ? '' : 's'}. Unlock more with an Extra Pet Slot or Premium (${ent.petSlots} slots).`,
+      reason: tMessage(locale, `Your home has ${slots} pet slot${slots === 1 ? '' : 's'}. Unlock more with an Extra Pet Slot or Premium (${ent.petSlots} slots).`),
       coins: 0,
       level: 0,
     };
@@ -721,19 +763,20 @@ export function characterUnlockInfo(db: DB, userId: string, character: Character
   if (character.unlock.type === 'starter') return { owned: false, canAdopt: true, coins: 0, level: 0 };
   const req = character.unlock;
   const wallet = getWallet(db, userId);
-  if (wallet.coins < req.coins) return { owned: false, canAdopt: false, reason: `Needs ${req.coins} coins.`, coins: req.coins, level: req.level };
-  if (maxLevel < req.level) return { owned: false, canAdopt: false, reason: `Needs a companion at level ${req.level}.`, coins: req.coins, level: req.level };
+  if (wallet.coins < req.coins) return { owned: false, canAdopt: false, reason: tMessage(locale, `Needs ${req.coins} coins.`), coins: req.coins, level: req.level };
+  if (maxLevel < req.level) return { owned: false, canAdopt: false, reason: tMessage(locale, `Needs a companion at level ${req.level}.`), coins: req.coins, level: req.level };
   return { owned: false, canAdopt: true, coins: req.coins, level: req.level };
 }
 
 // ── Diary ─────────────────────────────────────────────────────────────
 
-export function activityForDay(db: DB, petId: string, dateKey: string): { at: number; kind: string; text: string }[] {
-  return db.prepare('SELECT at, kind, text FROM activity_log WHERE pet_id = ? AND date_key = ? ORDER BY at ASC').all(petId, dateKey) as {
+export function activityForDay(db: DB, petId: string, dateKey: string, locale: Locale = 'en'): { at: number; kind: string; text: string }[] {
+  const rows = db.prepare('SELECT at, kind, text FROM activity_log WHERE pet_id = ? AND date_key = ? ORDER BY at ASC').all(petId, dateKey) as {
     at: number;
     kind: string;
     text: string;
   }[];
+  return rows.map((r) => ({ ...r, text: localizeActivityText(locale, r.text) }));
 }
 
 export function listDateKeys(now: number, tz: string, days: number): string[] {

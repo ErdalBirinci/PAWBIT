@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { setEngineLocale } from '@pawbit/engine';
 import { api, ApiError, errorMessage } from './api';
 import { normalizeLocale, translate, type Locale } from './i18n';
 
@@ -66,6 +67,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return saved === 'light' ? 'light' : 'dark';
   });
   const [locale, setLocaleState] = useState<Locale>(() => normalizeLocale(localStorage.getItem('pawbit-locale') || (navigator.language || 'en')));
+  setEngineLocale(locale);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastId = useRef(1);
 
@@ -118,6 +120,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = locale;
+    setEngineLocale(locale);
   }, [locale]);
 
   const setTheme = useCallback(

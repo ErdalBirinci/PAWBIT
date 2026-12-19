@@ -1,5 +1,7 @@
 import type { CharacterConfig, PetState } from './types';
 import { getMood } from './simulation';
+import { getEngineLocale, normalizeEngineLocale } from './locale';
+import { PERSONA_VOICES, formatLocaleText, type PersonaIntent } from './locales/dynamic';
 
 export interface MemoryRecord {
   id: string;
@@ -52,22 +54,7 @@ export function buildLocalPersonaProfile(character: CharacterConfig): {
   return { greeting: character.dialogue.greeting, quirks: character.dialogue.quirks, style: character.dialogue.style };
 }
 
-type Intent =
-  | 'greeting'
-  | 'how-are-you'
-  | 'tired'
-  | 'sad'
-  | 'happy'
-  | 'hungry'
-  | 'love'
-  | 'what-did-you-do'
-  | 'play'
-  | 'food'
-  | 'help'
-  | 'thanks'
-  | 'who-are-you'
-  | 'goodnight'
-  | 'unknown';
+type Intent = PersonaIntent;
 
 export function detectIntent(message: string): Intent {
   const m = message.toLowerCase().trim();
@@ -94,13 +81,17 @@ export interface LocalReplyInput {
   message: string;
   memories: Pick<MemoryRecord, 'type' | 'content' | 'importance' | 'createdAt'>[];
   recentActivities: string[];
+  /** UI/response locale. Defaults to the engine context locale (English unless set). */
+  locale?: string;
 }
 
 /**
  * Deterministic, persona-driven reply engine used when no external AI provider is configured.
  * It is labelled "local personality engine" in the UI and never pretends to be an LLM.
  */
-export function localPersonaReply({ character, pet, message, memories, recentActivities }: LocalReplyInput): string {
+export function localPersonaReply({ character, pet, message, memories, recentActivities, locale: localeInput }: LocalReplyInput): string {
+  const locale = normalizeEngineLocale(localeInput ?? getEngineLocale());
+  const tr = (key: string, vars?: Record<string, string | number>) => formatLocaleText(locale, key, vars);
   const intent = detectIntent(message);
   const name = pet.name;
   const s = pet.stats;
@@ -110,12 +101,12 @@ export function localPersonaReply({ character, pet, message, memories, recentAct
 
   // Shared, state-aware building blocks, re-voiced per character below.
   const stateLine = (() => {
-    if (pet.sick) return `${name} is not feeling well right now. Some Care Drops and a good rest would help.`;
-    if (pet.sleeping) return `${name} is half asleep and mumbles softly.`;
-    if (s.hunger < 30) return `${name}'s tummy is rumbling. A snack would be lovely.`;
-    if (s.thirst < 25) return `${name} is feeling quite thirsty.`;
-    if (s.energy < 25) return `${name} is running low on energy.`;
-    if (s.happiness < 30) return `${name} could really use some company and a little fun.`;
+    if (pet.sick) return tr('state.sick', { name });
+    if (pet.sleeping) return tr('state.sleeping', { name });
+    if (s.hunger < 30) return tr('state.hunger', { name });
+    if (s.thirst < 25) return tr('state.thirst', { name });
+    if (s.energy < 25) return tr('state.energy', { name });
+    if (s.happiness < 30) return tr('state.happiness', { name });
     return '';
   })();
 
@@ -326,11 +317,12 @@ export function localPersonaReply({ character, pet, message, memories, recentAct
     },
   };
 
-  const lines = voice[id] || voice.fixo;
-  let reply = lines[intent] || lines.unknown || SAFE_FALLBACK;
+  const localizedVoices = locale === 'en' ? null : PERSONA_VOICES[locale];
+  const lines: Partial<Record<Intent, string>> = localizedVoices ? localizedVoices[id] || localizedVoices.fixo : voice[id] || voice.fixo;
+  let reply = lines[intent] || lines.unknown || (locale === 'en' ? SAFE_FALLBACK : tr('safe.fallback'));
 
   // Personalize with the pet's actual name when templates use it, and mention real state when relevant.
-  reply = reply.replace(/\$\{name\}/g, name);
+  reply = reply.replace(/\{name\}/g, name).replace(/\$\{name\}/g, name);
 
   if (stateLine && ['greeting', 'how-are-you', 'play', 'food', 'unknown'].includes(intent)) {
     reply += ` ${stateLine}`;
@@ -338,19 +330,19 @@ export function localPersonaReply({ character, pet, message, memories, recentAct
   if (intent === 'how-are-you' && act) {
     const clean = act.replace(/\.+$/, '');
     reply += clean.startsWith('You')
-      ? ` I really enjoyed that you ${clean.slice(4)}.`
-      : ` Earlier I ${clean.charAt(0).toLowerCase()}${clean.slice(1)}.`;
+      ? tr('act.you', { act: clean.slice(4) })
+      : tr('act.earlier', { act: `${clean.charAt(0).toLowerCase()}${clean.slice(1)}` });
   }
   if (intent === 'what-did-you-do') {
     if (act) {
       const cleaned = act.replace(/^You /, 'You ').replace(/\.$/, '');
-      reply = `${lines['what-did-you-do']} And I remember this: ${cleaned}.`;
+      reply = `${lines['what-did-you-do']}${tr('what.remember', { cleaned })}`;
     } else {
-      reply = `${lines['what-did-you-do']} Nothing else has happened yet today — want to make a memory together?`;
+      reply = `${lines['what-did-you-do']}${tr('what.nothing')}`;
     }
   }
   if (memoryFact && intent === 'greeting' && character.id === 'mochi') {
-    reply += ` I remembered: ${memoryFact.content.replace(/^User /, 'You ')}.`;
+    reply += tr('memory.remembered', { content: memoryFact.content.replace(/^User /, 'You ') });
   }
   return reply;
 }
@@ -366,23 +358,20 @@ const EXPLICIT = /(porn|sex chat|nudes?|sexting|nsfw)/i;
 const ABUSE = /(nigg(er|a)|faggot|kys\b)/i;
 
 /** Lightweight input moderation. Returns a safe, supportive reply where needed. */
-export function moderateInput(message: string): ModerationResult {
+export function moderateInput(message: string, localeInput?: string): ModerationResult {
+  const locale = normalizeEngineLocale(localeInput ?? getEngineLocale());
+  const tr = (key: string) => formatLocaleText(locale, key);
   const text = message.trim();
   if (!text) return { allowed: false, category: 'empty' };
   if (text.length > 1000) return { allowed: false, category: 'too-long' };
   if (SELF_HARM.test(text)) {
-    return {
-      allowed: false,
-      category: 'self-harm',
-      safeReply:
-        'It sounds like you are going through something really heavy. I am only a little virtual pet, so I cannot help with that the way a person can. Please reach out to someone you trust or a local crisis line right away. You matter.',
-    };
+    return { allowed: false, category: 'self-harm', safeReply: tr('mod.selfHarm') };
   }
   if (EXPLICIT.test(text)) {
-    return { allowed: false, category: 'explicit', safeReply: 'Let\'s keep our chat friendly and cozy. Want to play a game or talk about something fun?' };
+    return { allowed: false, category: 'explicit', safeReply: tr('mod.explicit') };
   }
   if (ABUSE.test(text)) {
-    return { allowed: false, category: 'abuse', safeReply: 'Let\'s keep our words kind. I am still happy to chat with you about something else.' };
+    return { allowed: false, category: 'abuse', safeReply: tr('mod.abuse') };
   }
   return { allowed: true };
 }

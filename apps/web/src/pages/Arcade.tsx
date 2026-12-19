@@ -9,6 +9,7 @@ import { PetCanvas } from '../components/PetCanvas';
 import { PixelIcon } from '../components/PixelIcon';
 import { GAME_COMPONENTS } from '../games';
 import type { GameProps } from '../games';
+import { localizedGameMeta } from '../games/shared';
 
 const GAME_PALETTE: Record<string, [string, string, string]> = {
   'catch-ball': ['#FF8FB3', '#FFD166', '#8B6CFF'],
@@ -23,8 +24,6 @@ const GAME_PALETTE: Record<string, [string, string, string]> = {
   'rhythm-dance': ['#FF8FB3', '#7FD8FF', '#FFE066'],
 };
 
-const CATEGORY_LABEL: Record<string, string> = { active: 'Active', puzzle: 'Puzzle', social: 'Social', creative: 'Creative' };
-
 interface ActiveRun {
   key: number;
   sessionId: string;
@@ -33,7 +32,7 @@ interface ActiveRun {
 }
 
 export default function Arcade() {
-  const { toast, refresh, track } = useApp();
+  const { toast, refresh, track, t, locale } = useApp();
   const data = useAsync(async () => {
     const [petsRes, hsRes, histRes] = await Promise.all([api<any>('/pets'), api<any>('/games/highscores'), api<any>('/games/history')]);
     return { pets: petsRes.pets || [], highscores: hsRes.highscores || [], history: histRes.history || [] };
@@ -87,7 +86,7 @@ export default function Arcade() {
   async function playGame(meta: GameMeta) {
     if (starting) return;
     if (!chosenPet) {
-      toast('Adopt a companion first — you need a friend to play with!', 'info');
+      toast(t('arcade.noPetToast'), 'info');
       return;
     }
     if (!(await beginSession(meta.id, chosenPet.id, false))) setSelectedGameId(meta.id);
@@ -115,8 +114,8 @@ export default function Arcade() {
       }
       setResult(res);
       if (res.ok) {
-        for (const a of res.achievements || []) toast(`${a.name} — +${a.coins || 0} coins, +${a.xp || 0} XP${a.gems ? `, +${a.gems} gems` : ''}`, 'achievement', 'Achievement unlocked');
-        if (res.evolvedTo) toast(`Your companion evolved into the ${res.evolvedTo} stage!`, 'achievement', 'Evolution!');
+        for (const a of res.achievements || []) toast(t('arcade.achievementToast', { name: a.name, coins: a.coins || 0, xp: a.xp || 0, gems: a.gems ? t('arcade.gemsSuffix', { gems: a.gems }) : '' }), 'achievement', t('arcade.achievementTitle'));
+        if (res.evolvedTo) toast(t('arcade.evolvedToast', { stage: res.evolvedTo }), 'achievement', t('arcade.evolutionTitle'));
         void refresh();
         data.reload();
       }
@@ -148,10 +147,12 @@ export default function Arcade() {
     const Game = GAME_COMPONENTS[run.gameId];
     const runPet = pets.find((p) => p.id === run.petId) || chosenPet;
     const runChar = runPet ? getCharacter(runPet.characterId) : character;
+    const metaText = localizedGameMeta(t, selectedMeta);
+    const resultGameName = result?.gameId && GAME_MAP[result.gameId] ? localizedGameMeta(t, GAME_MAP[result.gameId]).name : result?.gameName;
     if (!Game || !runChar) {
       return (
         <div className="pw-page">
-          <ErrorBox message="This game could not be loaded." onRetry={exitGame} />
+          <ErrorBox message={t('arcade.loadError')} onRetry={exitGame} />
         </div>
       );
     }
@@ -171,42 +172,42 @@ export default function Arcade() {
       <div className="pw-page max-w-4xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <button className="pw-btn pw-btn-secondary pw-btn-sm" onClick={exitGame}>
-            <ArrowLeft size={15} /> All games
+            <ArrowLeft size={15} /> {t('arcade.allGames')}
           </button>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="pw-chip pw-chip-lav"><Gamepad2 size={12} /> {selectedMeta.name}</span>
+            <span className="pw-chip pw-chip-lav"><Gamepad2 size={12} /> {metaText.name}</span>
             {runPet && (
               <span className="pw-chip">
                 <PetCanvas characterId={runPet.characterId} stage={runPet.stage} branchId={runPet.branch} equipped={runPet.equipped} sleeping={runPet.sleeping} size={22} particles={false} title={runPet.name} /> {runPet.name}
               </span>
             )}
-            <span className="pw-chip pw-chip-gold"><Star size={12} /> Live score {liveScore}</span>
+            <span className="pw-chip pw-chip-gold"><Star size={12} /> {t('arcade.liveScore', { score: liveScore })}</span>
           </div>
         </div>
         <Suspense
           fallback={
             <div className="pw-card p-10 flex flex-col items-center gap-3">
               <Spinner size={26} className="text-[var(--lav)]" />
-              <p className="pw-muted text-sm font-bold">Loading {selectedMeta.name}…</p>
+              <p className="pw-muted text-sm font-bold">{t('arcade.loadingGame', { game: metaText.name })}</p>
             </div>
           }
         >
           <Game key={run.key} {...gameProps} />
         </Suspense>
         <p className="text-[11px] pw-faint mt-3 text-center">
-          Rewards are validated on the server. {runChar.name} gets bonuses for favorite games and special abilities. Scores above {selectedMeta.scoreCap} are not accepted.
+          {t('arcade.validationNote', { character: runChar.name, cap: selectedMeta.scoreCap })}
         </p>
 
         {/* Result modal */}
         <Modal
           open={!!result}
           onClose={exitGame}
-          title={result?.ok ? 'Round complete!' : 'Round not counted'}
+          title={result?.ok ? t('arcade.roundComplete') : t('arcade.roundNotCounted')}
           footer={
             <>
-              <button className="pw-btn pw-btn-secondary pw-btn-sm" onClick={exitGame}>Back to arcade</button>
+              <button className="pw-btn pw-btn-secondary pw-btn-sm" onClick={exitGame}>{t('arcade.backToArcade')}</button>
               <button className="pw-btn pw-btn-sm" onClick={playAgain} disabled={starting}>
-                {starting ? <Spinner size={14} /> : <RotateCcw size={14} />} {result?.ok ? 'Play again' : 'Try again'}
+                {starting ? <Spinner size={14} /> : <RotateCcw size={14} />} {result?.ok ? t('arcade.playAgain') : t('arcade.tryAgain')}
               </button>
             </>
           }
@@ -218,41 +219,41 @@ export default function Arcade() {
                   <Trophy size={44} className="text-[var(--gold)]" />
                 </div>
               </div>
-              <p className="pw-eyebrow mb-1">{result.gameName}</p>
+              <p className="pw-eyebrow mb-1">{resultGameName}</p>
               <p className="font-display font-semibold text-5xl pw-gradient-text">{result.score}</p>
               <p className="pw-muted text-sm mt-1">{result.message}</p>
               <div className="grid grid-cols-3 gap-2 mt-5">
                 <div className="pw-panel p-3">
-                  <p className="text-[10px] pw-faint font-bold">COINS</p>
+                  <p className="text-[10px] pw-faint font-bold">{t('arcade.coins')}</p>
                   <p className="font-display font-semibold text-xl text-[var(--gold)]">+{result.coins}</p>
                 </div>
                 <div className="pw-panel p-3">
-                  <p className="text-[10px] pw-faint font-bold">XP</p>
+                  <p className="text-[10px] pw-faint font-bold">{t('arcade.xp')}</p>
                   <p className="font-display font-semibold text-xl text-[var(--lav)]">+{result.xp}</p>
                 </div>
                 <div className="pw-panel p-3">
-                  <p className="text-[10px] pw-faint font-bold">GEMS</p>
+                  <p className="text-[10px] pw-faint font-bold">{t('arcade.gems')}</p>
                   <p className="font-display font-semibold text-xl text-[var(--sky)]">+{result.gems || 0}</p>
                 </div>
               </div>
               {result.personalBest !== null && result.personalBest !== undefined && (
-                <p className="text-xs pw-muted mt-3 flex items-center justify-center gap-1.5"><Star size={13} className="text-[var(--gold)]" /> Personal best for {result.gameName}: {result.personalBest}</p>
+                <p className="text-xs pw-muted mt-3 flex items-center justify-center gap-1.5"><Star size={13} className="text-[var(--gold)]" /> {t('arcade.personalBest', { game: resultGameName || '', score: result.personalBest })}</p>
               )}
               {(result.achievements || []).length > 0 && (
                 <div className="pw-panel p-3 mt-4 text-left">
-                  <p className="pw-eyebrow mb-1.5">Achievements unlocked</p>
+                  <p className="pw-eyebrow mb-1.5">{t('arcade.achievementsUnlocked')}</p>
                   {result.achievements.map((a: any) => (
-                    <p key={a.id} className="text-sm font-bold flex items-center gap-2"><Sparkles size={13} className="text-[var(--gold)]" /> {a.name} <span className="pw-faint font-normal text-xs">+{a.coins} coins, +{a.xp} XP</span></p>
+                    <p key={a.id} className="text-sm font-bold flex items-center gap-2"><Sparkles size={13} className="text-[var(--gold)]" /> {a.name} <span className="pw-faint font-normal text-xs">{t('arcade.achLine', { coins: a.coins, xp: a.xp })}</span></p>
                   ))}
                 </div>
               )}
-              {result.evolvedTo && <p className="pw-chip pw-chip-pink mt-3">Your companion evolved into the {result.evolvedTo} stage!</p>}
-              {result.wallet && <p className="text-xs pw-faint mt-3">Wallet: {result.wallet.coins} coins · {result.wallet.gems} gems</p>}
+              {result.evolvedTo && <p className="pw-chip pw-chip-pink mt-3">{t('arcade.evolvedChip', { stage: result.evolvedTo })}</p>}
+              {result.wallet && <p className="text-xs pw-faint mt-3">{t('arcade.wallet', { coins: result.wallet.coins, gems: result.wallet.gems })}</p>}
             </div>
           ) : (
             <div className="text-center py-2">
-              <p className="text-sm font-bold text-[var(--danger)]" role="alert">{result?.message || 'The score could not be submitted.'}</p>
-              <p className="pw-muted text-sm mt-2">No rewards were changed. You can play again in a moment.</p>
+              <p className="text-sm font-bold text-[var(--danger)]" role="alert">{result?.message || t('arcade.scoreFailed')}</p>
+              <p className="pw-muted text-sm mt-2">{t('arcade.noRewards')}</p>
             </div>
           )}
         </Modal>
@@ -261,28 +262,28 @@ export default function Arcade() {
   }
 
   // ── Arcade lobby ───────────────────────────────────────────────
-  if (data.loading && !data.data) return <PageLoader label="Loading the arcade…" />;
+  if (data.loading && !data.data) return <PageLoader label={t('arcade.loading')} />;
   if (data.error && !data.data) return <ErrorBox message={data.error} onRetry={data.reload} />;
 
   return (
     <div className="pw-page">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
         <div>
-          <p className="pw-eyebrow mb-2">Mini-Game Arcade · {GAMES.length} playable games</p>
-          <h1 className="text-3xl md:text-4xl font-semibold">Play with your companion</h1>
-          <p className="pw-muted mt-2 max-w-2xl">Every game is fully playable with keyboard and touch controls. Finishing a round earns coins, XP and happiness for your companion — validated by the server.</p>
+          <p className="pw-eyebrow mb-2">{t('arcade.eyebrow', { count: GAMES.length })}</p>
+          <h1 className="text-3xl md:text-4xl font-semibold">{t('arcade.title')}</h1>
+          <p className="pw-muted mt-2 max-w-2xl">{t('arcade.subtitle')}</p>
         </div>
       </div>
 
       {playablePets.length === 0 ? (
         <div className="pw-card p-8 text-center mb-6">
           <Gamepad2 size={34} className="mx-auto text-[var(--lav)] mb-3" />
-          <h2 className="font-display font-semibold text-2xl">{pets.length === 0 ? 'You need a companion to play' : 'Your companion is still an egg'}</h2>
+          <h2 className="font-display font-semibold text-2xl">{pets.length === 0 ? t('arcade.needCompanion') : t('arcade.eggStill')}</h2>
           <p className="pw-muted text-sm mt-2 max-w-md mx-auto">
-            {pets.length === 0 ? 'Adopt your free first companion, then come back to play any of the ten mini-games together.' : 'Eggs hatch about 20 seconds after adoption. Open the room to watch it hatch, then return here.'}
+            {pets.length === 0 ? t('arcade.needCompanionDesc') : t('arcade.eggDesc')}
           </p>
           <Link to={pets.length === 0 ? '/adopt' : `/play/${pets[0].id}`} className="pw-btn mt-4">
-            <Heart size={15} /> {pets.length === 0 ? 'Adopt a companion' : 'Open the room'}
+            <Heart size={15} /> {pets.length === 0 ? t('arcade.adoptCompanion') : t('arcade.openRoom')}
           </Link>
         </div>
       ) : (
@@ -294,27 +295,35 @@ export default function Arcade() {
               </div>
             )}
             <div>
-              <p className="font-bold">Playing as {chosenPet?.name} {character && <span className="pw-muted font-normal text-sm">· {character.name}</span>}</p>
+              <p className="font-bold">{t('arcade.playingAs', { name: chosenPet?.name || '' })} {character && <span className="pw-muted font-normal text-sm">· {character.name}</span>}</p>
               <p className="text-xs pw-muted">
-                {chosenPet?.sleeping ? 'Sleeping — wake them up before playing.' : (chosenPet?.stats?.energy ?? 0) < 8 ? 'Too tired to play. A nap restores energy.' : `Energy ${Math.round(chosenPet?.stats?.energy ?? 0)}/100 · games cost about ${Math.min(...GAMES.map((g) => g.energyCost))}–${Math.max(...GAMES.map((g) => g.energyCost))} energy`}
+                {chosenPet?.sleeping
+                  ? t('arcade.sleepingHint')
+                  : (chosenPet?.stats?.energy ?? 0) < 8
+                    ? t('arcade.tiredHint')
+                    : t('arcade.energyHint', {
+                        energy: Math.round(chosenPet?.stats?.energy ?? 0),
+                        min: Math.min(...GAMES.map((g) => g.energyCost)),
+                        max: Math.max(...GAMES.map((g) => g.energyCost)),
+                      })}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             {playablePets.length > 1 && (
               <>
-                <label className="text-xs font-bold pw-muted" htmlFor="arcade-pet">Companion</label>
+                <label className="text-xs font-bold pw-muted" htmlFor="arcade-pet">{t('arcade.companion')}</label>
                 <select id="arcade-pet" className="pw-select !w-auto !py-1.5 text-sm" value={chosenPet?.id || ''} onChange={(e) => setPetId(e.target.value)}>
                   {playablePets.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} (Lv {p.level}{p.sleeping ? ' · sleeping' : ''})
+                      {t('arcade.petOption', { name: p.name, level: p.level, sleeping: p.sleeping ? t('arcade.sleepingSuffix') : '' })}
                     </option>
                   ))}
                 </select>
               </>
             )}
             {chosenPet?.sleeping && (
-              <Link to={`/play/${chosenPet.id}/sleep`} className="pw-btn pw-btn-secondary pw-btn-sm">Wake {chosenPet.name}</Link>
+              <Link to={`/play/${chosenPet.id}/sleep`} className="pw-btn pw-btn-secondary pw-btn-sm">{t('arcade.wakePet', { name: chosenPet.name })}</Link>
             )}
           </div>
         </div>
@@ -325,80 +334,81 @@ export default function Arcade() {
           active={category}
           onChange={setCategory}
           tabs={[
-            { id: 'all', label: 'All games', icon: <Gamepad2 size={14} />, count: GAMES.length },
-            { id: 'active', label: 'Active', count: GAMES.filter((g) => g.category === 'active').length },
-            { id: 'puzzle', label: 'Puzzle', count: GAMES.filter((g) => g.category === 'puzzle').length },
-            { id: 'social', label: 'Social', count: GAMES.filter((g) => g.category === 'social').length },
-            { id: 'creative', label: 'Creative', count: GAMES.filter((g) => g.category === 'creative').length },
+            { id: 'all', label: t('arcade.allGames'), icon: <Gamepad2 size={14} />, count: GAMES.length },
+            { id: 'active', label: t('arcade.cat.active'), count: GAMES.filter((g) => g.category === 'active').length },
+            { id: 'puzzle', label: t('arcade.cat.puzzle'), count: GAMES.filter((g) => g.category === 'puzzle').length },
+            { id: 'social', label: t('arcade.cat.social'), count: GAMES.filter((g) => g.category === 'social').length },
+            { id: 'creative', label: t('arcade.cat.creative'), count: GAMES.filter((g) => g.category === 'creative').length },
           ]}
         />
         {startError && <span className="text-xs text-[var(--danger)] font-bold" role="alert">{startError}</span>}
       </div>
 
-      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {filteredGames.map((g) => {
           const favorite = !!character?.favoriteGames?.includes?.(g.id);
           const best = bestByGame[g.id];
           const canPlay = !!chosenPet;
+          const gm = localizedGameMeta(t, g);
           return (
             <div key={g.id} className="pw-card pw-card-hover p-4 flex flex-col gap-3">
               <div className="flex items-start gap-3">
                 <div className="w-[62px] h-[62px] rounded-2xl grid place-items-center shrink-0" style={{ background: `radial-gradient(circle at 50% 55%, ${GAME_PALETTE[g.id]?.[0] || '#C9B8FF'}38, transparent 68%)`, border: '1px solid var(--border)' }}>
-                  <PixelIcon icon={g.icon} palette={GAME_PALETTE[g.id]} size={44} title={g.name} />
+                  <PixelIcon icon={g.icon} palette={GAME_PALETTE[g.id]} size={44} title={gm.name} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-display font-semibold text-xl leading-tight">{g.name}</h2>
-                    <span className="pw-chip !text-[10px] shrink-0">{CATEGORY_LABEL[g.category] || g.category}</span>
+                    <h2 className="font-display font-semibold text-xl leading-tight">{gm.name}</h2>
+                    <span className="pw-chip !text-[10px] shrink-0">{gm.categoryLabel}</span>
                   </div>
-                  <p className="pw-muted text-sm mt-1 leading-snug">{g.tagline}</p>
+                  <p className="pw-muted text-sm mt-1 leading-snug">{gm.tagline}</p>
                 </div>
               </div>
-              <p className="text-xs pw-muted leading-relaxed flex-1 line-clamp-2">{g.instructions}</p>
+              <p className="text-xs pw-muted leading-relaxed flex-1 line-clamp-2">{gm.instructions}</p>
               <div className="flex flex-wrap gap-1.5">
-                <Pill className="!text-[11px]"><Zap size={11} className="text-[var(--gold)]" /> {g.energyCost} energy</Pill>
-                <Pill tone="lav" className="!text-[11px]"><Sparkles size={11} /> up to {g.maxCoins} coins</Pill>
-                {favorite && chosenPet && <Pill tone="pink" className="!text-[11px]"><Star size={11} /> {character?.name} favorite</Pill>}
-                {best !== null && best !== undefined && <Pill tone="gold" className="!text-[11px]"><Trophy size={11} /> best {best}</Pill>}
+                <Pill className="!text-[11px]"><Zap size={11} className="text-[var(--gold)]" /> {t('arcade.energyCost', { count: g.energyCost })}</Pill>
+                <Pill tone="lav" className="!text-[11px]"><Sparkles size={11} /> {t('arcade.maxCoins', { count: g.maxCoins })}</Pill>
+                {favorite && chosenPet && <Pill tone="pink" className="!text-[11px]"><Star size={11} /> {t('arcade.favorite', { name: character?.name || '' })}</Pill>}
+                {best !== null && best !== undefined && <Pill tone="gold" className="!text-[11px]"><Trophy size={11} /> {t('arcade.best', { score: best })}</Pill>}
               </div>
               <button className="pw-btn w-full" disabled={!canPlay || starting} onClick={() => playGame(g)}>
-                {starting && selectedGameId === g.id ? <Spinner size={16} /> : <Play size={16} />} Play {g.name}
+                {starting && selectedGameId === g.id ? <Spinner size={16} /> : <Play size={16} />} {t('arcade.playGame', { game: gm.name })}
               </button>
             </div>
           );
         })}
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-5 mt-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-8">
         <div className="pw-card p-5">
-          <h2 className="font-display font-semibold text-xl mb-3 flex items-center gap-2"><Trophy size={18} className="text-[var(--gold)]" /> High scores</h2>
+          <h2 className="font-display font-semibold text-xl mb-3 flex items-center gap-2"><Trophy size={18} className="text-[var(--gold)]" /> {t('arcade.highScores')}</h2>
           <div className="space-y-2">
             {(data.data?.highscores || []).map((h: any) => (
               <div key={h.gameId} className="flex items-center gap-3 text-sm">
                 <PixelIcon icon={GAME_MAP[h.gameId]?.icon || 'star'} palette={GAME_PALETTE[h.gameId]} size={24} />
-                <span className="flex-1 font-bold">{h.name}</span>
-                <span className="pw-faint text-xs">{h.plays} play{h.plays === 1 ? '' : 's'}</span>
+                <span className="flex-1 font-bold">{GAME_MAP[h.gameId] ? localizedGameMeta(t, GAME_MAP[h.gameId]).name : h.name}</span>
+                <span className="pw-faint text-xs">{t(h.plays === 1 ? 'arcade.playsOne' : 'arcade.playsOther', { count: h.plays })}</span>
                 <span className="font-extrabold tabular-nums w-14 text-right">{h.best ?? '—'}</span>
               </div>
             ))}
           </div>
         </div>
         <div className="pw-card p-5">
-          <h2 className="font-display font-semibold text-xl mb-3 flex items-center gap-2"><Clock size={18} className="text-[var(--lav)]" /> Recent rounds</h2>
+          <h2 className="font-display font-semibold text-xl mb-3 flex items-center gap-2"><Clock size={18} className="text-[var(--lav)]" /> {t('arcade.recentRounds')}</h2>
           {(data.data?.history || []).length === 0 ? (
-            <p className="pw-muted text-sm">No games played yet. Pick a game above and start your first round!</p>
+            <p className="pw-muted text-sm">{t('arcade.noHistory')}</p>
           ) : (
             <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
               {(data.data?.history || []).map((h: any) => (
                 <div key={h.id} className="flex items-center gap-3 text-sm pw-panel px-3 py-2">
                   <PixelIcon icon={GAME_MAP[h.gameId]?.icon || 'star'} palette={GAME_PALETTE[h.gameId]} size={24} />
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold truncate">{h.gameName} <span className="pw-faint font-normal">· {h.petName}</span></p>
-                    <p className="text-[11px] pw-faint">{new Date(h.playedAt).toLocaleString()}</p>
+                    <p className="font-bold truncate">{GAME_MAP[h.gameId] ? localizedGameMeta(t, GAME_MAP[h.gameId]).name : h.gameName} <span className="pw-faint font-normal">· {h.petName}</span></p>
+                    <p className="text-[11px] pw-faint">{new Date(h.playedAt).toLocaleString(locale)}</p>
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-extrabold tabular-nums">{h.score}</p>
-                    <p className="text-[10px] pw-faint"><Coins size={10} className="inline" /> +{h.coins} · +{h.xp} XP</p>
+                    <p className="text-[10px] pw-faint"><Coins size={10} className="inline" /> {t('arcade.roundCoinsXp', { coins: h.coins, xp: h.xp })}</p>
                   </div>
                 </div>
               ))}

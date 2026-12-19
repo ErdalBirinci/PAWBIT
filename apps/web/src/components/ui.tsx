@@ -8,26 +8,28 @@ export function Spinner({ size = 18, className = '' }: { size?: number; classNam
   return <Loader2 size={size} className={`animate-spin ${className}`} aria-hidden />;
 }
 
-export function PageLoader({ label = 'Loading…' }: { label?: string }) {
+export function PageLoader({ label }: { label?: string }) {
+  const { t } = useApp();
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-24" role="status" aria-live="polite">
       <Spinner size={30} className="text-[var(--lav)]" />
-      <p className="pw-muted text-sm font-bold">{label}</p>
+      <p className="pw-muted text-sm font-bold">{label ?? t('ui.loading')}</p>
     </div>
   );
 }
 
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { t } = useApp();
   return (
     <div className="pw-card p-5 flex items-start gap-3 border-[rgba(255,107,122,0.35)]" role="alert">
       <AlertTriangle size={20} className="text-[var(--danger)] shrink-0 mt-0.5" />
       <div className="flex-1">
-        <p className="font-bold">Something went wrong</p>
+        <p className="font-bold">{t('ui.errorTitle')}</p>
         <p className="pw-muted text-sm mt-1">{message}</p>
       </div>
       {onRetry && (
         <button className="pw-btn pw-btn-secondary pw-btn-sm" onClick={onRetry}>
-          Try again
+          {t('ui.tryAgain')}
         </button>
       )}
     </div>
@@ -77,6 +79,7 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  const { t } = useApp();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -88,7 +91,7 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-5" role="dialog" aria-modal="true" aria-label={title || 'Dialog'}>
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-5" role="dialog" aria-modal="true" aria-label={title || t('ui.dialog')}>
       <div className="absolute inset-0 bg-[rgba(8,5,24,0.72)] backdrop-blur-sm" onClick={onClose} />
       <div
         className={`relative pw-card-solid w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[92vh] overflow-y-auto rounded-b-none sm:rounded-[24px] pw-anim-rise`}
@@ -96,7 +99,7 @@ export function Modal({
       >
         <div className="flex items-center justify-between gap-3 px-6 pt-5 pb-3 sticky top-0 z-10" style={{ background: 'var(--surface-2)' }}>
           <h2 className="text-xl font-semibold">{title}</h2>
-          <button className="pw-icon-btn" onClick={onClose} aria-label="Close dialog">
+          <button className="pw-icon-btn" onClick={onClose} aria-label={t('ui.closeDialog')}>
             <X size={18} />
           </button>
         </div>
@@ -239,26 +242,26 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
 // ── Toaster ───────────────────────────────────────────────────────────
 
 export function Toaster() {
-  const { toasts, dismissToast } = useApp();
+  const { toasts, dismissToast, t } = useApp();
   return (
     <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 items-end px-3 sm:px-0 pointer-events-none" aria-live="polite">
-      {toasts.map((t) => (
+      {toasts.map((item) => (
         <div
-          key={t.id}
+          key={item.id}
           className="pw-toast pointer-events-auto"
           style={{
-            borderLeftColor: t.kind === 'error' ? 'var(--danger)' : t.kind === 'achievement' ? 'var(--gold)' : t.kind === 'success' ? 'var(--ok)' : 'var(--primary)',
+            borderLeftColor: item.kind === 'error' ? 'var(--danger)' : item.kind === 'achievement' ? 'var(--gold)' : item.kind === 'success' ? 'var(--ok)' : 'var(--primary)',
           }}
-          role={t.kind === 'error' ? 'alert' : 'status'}
+          role={item.kind === 'error' ? 'alert' : 'status'}
         >
-          <span className="mt-0.5 shrink-0" style={{ color: t.kind === 'error' ? 'var(--danger)' : t.kind === 'achievement' ? 'var(--gold)' : t.kind === 'success' ? 'var(--ok)' : 'var(--lav)' }}>
-            {t.kind === 'error' ? <AlertTriangle size={17} /> : t.kind === 'achievement' ? <Sparkles size={17} /> : t.kind === 'success' ? <Check size={17} /> : <Info size={17} />}
+          <span className="mt-0.5 shrink-0" style={{ color: item.kind === 'error' ? 'var(--danger)' : item.kind === 'achievement' ? 'var(--gold)' : item.kind === 'success' ? 'var(--ok)' : 'var(--lav)' }}>
+            {item.kind === 'error' ? <AlertTriangle size={17} /> : item.kind === 'achievement' ? <Sparkles size={17} /> : item.kind === 'success' ? <Check size={17} /> : <Info size={17} />}
           </span>
           <div className="flex-1 min-w-0">
-            {t.title && <p className="font-extrabold text-sm">{t.title}</p>}
-            <p className="text-sm break-words">{t.message}</p>
+            {item.title && <p className="font-extrabold text-sm">{item.title}</p>}
+            <p className="text-sm break-words">{item.message}</p>
           </div>
-          <button onClick={() => dismissToast(t.id)} aria-label="Dismiss notification" className="pw-faint hover:text-[var(--text)]">
+          <button onClick={() => dismissToast(item.id)} aria-label={t('ui.dismissNotification')} className="pw-faint hover:text-[var(--text)]">
             <X size={15} />
           </button>
         </div>
@@ -297,10 +300,11 @@ export function Pill({ children, tone = 'default', className = '' }: { children:
 }
 
 export function CoinPill({ amount, currency = 'coins' }: { amount: number; currency?: 'coins' | 'gems' }) {
+  const { t, locale } = useApp();
   return (
     <span className="pw-chip pw-chip-gold">
       <span aria-hidden style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 999, background: currency === 'gems' ? 'linear-gradient(135deg,#7FD8FF,#C9A7FF)' : 'linear-gradient(135deg,#FFE066,#FFB84D)' }} />
-      {amount.toLocaleString()} {currency === 'gems' ? 'gems' : 'coins'}
+      {amount.toLocaleString(locale)} {currency === 'gems' ? t('common.gems') : t('common.coins')}
     </span>
   );
 }

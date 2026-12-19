@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { getCharacter, type PetAnimation } from '@pawbit/engine';
+import { getCharacter, setEngineLocale, type PetAnimation } from '@pawbit/engine';
 import { ChevronRight } from 'lucide-react';
 import { AuthForm } from '../lib/AuthForm';
+import { isSessionMessage } from '../lib/api';
+import { makeT, type TFunction } from '../lib/i18n';
+import { I18nProvider, useT } from '../lib/I18nProvider';
 import { careAnimation, characterName, estimatePet, petAnimation, stageLabel, warningSentence, warningsFor } from '../lib/estimate';
 import { sendToBackground } from '../lib/messages';
 import { PixelIcon } from '../lib/PixelIcon';
@@ -33,6 +36,14 @@ async function openPanelOnTab(tab: string) {
 
 function Popup() {
   const snap = useExtensionState();
+  const locale = snap?.prefs.locale || 'en';
+  setEngineLocale(locale);
+  const t = useMemo(() => makeT(locale), [locale]);
+
+  useEffect(() => {
+    setEngineLocale(locale);
+    document.documentElement.lang = locale;
+  }, [locale]);
   const { toasts, push, dismiss } = useToasts();
   const [busy, setBusy] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);
@@ -74,23 +85,23 @@ function Popup() {
       const res = await sendToBackground<ActionResponse>({ type: 'CARE_ACTION', action, ...extra });
       setBusy(false);
       if (!res.ok || !res.data) {
-        push(res.error || 'Could not reach the server. Try again.', 'error');
+        push(res.error || t('popup.netError'), 'error');
         return;
       }
       const data = res.data;
       if (!data.ok) {
-        push(data.message || 'Not right now.', 'info');
+        push(data.message || t('popup.notRightNow'), 'info');
         return;
       }
       const gains: { id: number; text: string }[] = [];
-      if (data.xpGained) gains.push({ id: flashId.current++, text: `+${data.xpGained} XP` });
-      if (data.coinsGained) gains.push({ id: flashId.current++, text: `+${data.coinsGained} coins` });
+      if (data.xpGained) gains.push({ id: flashId.current++, text: t('popup.gainXp', { xp: data.xpGained }) });
+      if (data.coinsGained) gains.push({ id: flashId.current++, text: t('popup.gainCoins', { coins: data.coinsGained }) });
       setFlash({ id: Date.now(), action, anim: careAnimation(action), gains, until: Date.now() + 2200 });
       push(data.message, 'success');
-      for (const a of data.achievements || []) push(`${a.name} unlocked (+${a.coins} coins)`, 'achievement', 'Achievement');
-      if (data.evolvedTo) push(`${data.pet.name} evolved into ${stageLabel(data.evolvedTo)}!`, 'achievement', 'Evolution');
+      for (const a of data.achievements || []) push(t('popup.achievementUnlocked', { name: a.name, coins: a.coins }), 'achievement', t('popup.achievement'));
+      if (data.evolvedTo) push(t('popup.evolved', { name: data.pet.name, stage: stageLabel(data.evolvedTo, locale) }), 'achievement', t('popup.evolution'));
     },
-    [busy, push],
+    [busy, locale, push, t],
   );
 
   // When the egg timer is done, ask the background to sync so the hatch is reflected.
@@ -106,31 +117,34 @@ function Popup() {
 
   if (!snap) {
     return (
-      <div className="popup-root">
-        <div className="popup-header">
-          <Logo />
+      <I18nProvider locale={locale}>
+        <div className="popup-root">
+          <div className="popup-header">
+            <Logo />
+          </div>
+          <div className="skeleton" style={{ height: 150 }} />
+          <div className="skeleton" style={{ height: 64 }} />
+          <ToastHost toasts={toasts} dismiss={dismiss} />
         </div>
-        <div className="skeleton" style={{ height: 150 }} />
-        <div className="skeleton" style={{ height: 64 }} />
-        <ToastHost toasts={toasts} dismiss={dismiss} />
-      </div>
+      </I18nProvider>
     );
   }
 
   const prefs = snap.prefs;
 
   return (
+    <I18nProvider locale={locale}>
     <div className="popup-root">
       <header className="popup-header">
         <Logo />
         <div className="row" style={{ gap: 6 }}>
           {me && <CoinChip coins={me.wallet.coins} gems={me.wallet.gems} />}
           {me && (
-            <button className="icon-btn" title="Sync now" aria-label="Sync now" onClick={() => void sendToBackground({ type: 'SYNC', force: true }).then((r) => (r.ok ? undefined : push(r.error || 'Sync failed', 'error')))}>
+            <button className="icon-btn" title={t('popup.syncNow')} aria-label={t('popup.syncNow')} onClick={() => void sendToBackground({ type: 'SYNC', force: true }).then((r) => (r.ok ? undefined : push(r.error || t('popup.syncFailed'), 'error')))}>
               <PixelGlyph name="refresh" size={15} />
             </button>
           )}
-          <button className="icon-btn" title="Extension settings" aria-label="Extension settings" onClick={() => void chrome.runtime.openOptionsPage()}>
+          <button className="icon-btn" title={t('popup.settings')} aria-label={t('popup.settings')} onClick={() => void chrome.runtime.openOptionsPage()}>
             <PixelGlyph name="settings" size={15} />
           </button>
         </div>
@@ -139,9 +153,9 @@ function Popup() {
       {!snap.token || !me ? (
         <div className="card auth-wrap">
           <div>
-            <h2 className="popup-title">Welcome to PAWBIT</h2>
+            <h2 className="popup-title">{t('popup.welcome')}</h2>
             <p className="small muted" style={{ marginTop: 3 }}>
-              A little friend. A whole new world. Sign in to meet your companion in the browser.
+              {t('popup.welcomeSub')}
             </p>
           </div>
           <AuthForm apiBase={prefs.apiBase} compact />
@@ -150,9 +164,9 @@ function Popup() {
         <>
           {snap.lastSyncError && (
             <div className="alert" role="alert">
-              <span className="grow">{snap.lastSyncError.startsWith('Your session') ? snap.lastSyncError : `Offline — showing last synced state. ${snap.lastSyncError}`}</span>
+              <span className="grow">{isSessionMessage(snap.lastSyncError) ? snap.lastSyncError : t('popup.offline', { error: snap.lastSyncError })}</span>
               <button className="btn btn-ghost btn-sm" onClick={() => void sendToBackground({ type: 'SYNC', force: true })}>
-                Retry
+                {t('popup.retry')}
               </button>
             </div>
           )}
@@ -160,10 +174,10 @@ function Popup() {
           {snap.pets.length === 0 && (
             <div className="card col center" style={{ alignItems: 'center', padding: '18px 14px' }}>
               <PixelGlyph name="sparkles" size={26} accent="var(--gold)" />
-              <h3 className="popup-title">No companion yet</h3>
-              <p className="small muted">Your first companion is free. Pick one of twelve friends on the PAWBIT website and bring them here.</p>
+              <h3 className="popup-title">{t('popup.noCompanion')}</h3>
+              <p className="small muted">{t('popup.noCompanionSub')}</p>
               <button className="btn" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/adopt' })}>
-                Adopt your first pet
+                {t('popup.adoptFirst')}
               </button>
             </div>
           )}
@@ -172,10 +186,10 @@ function Popup() {
             <div className="card col">
               <div className="skeleton" style={{ height: 130 }} />
               <div className="row" style={{ justifyContent: 'center' }}>
-                <span className="spinner" /> <span className="small muted">Waking your companion…</span>
+                <span className="spinner" /> <span className="small muted">{t('popup.waking')}</span>
               </div>
               <button className="btn btn-secondary btn-sm" onClick={() => void sendToBackground({ type: 'SYNC', force: true })}>
-                Retry sync
+                {t('popup.retrySync')}
               </button>
             </div>
           )}
@@ -190,8 +204,8 @@ function Popup() {
                   <div className="pet-stage-name">
                     <span className="pet-name">{est.name}</span>
                     <span className="row" style={{ gap: 4 }}>
-                      <span className="chip chip-lav">{stageLabel(est.stage)}</span>
-                      <span className="chip">Lv {est.level}</span>
+                      <span className="chip chip-lav">{stageLabel(est.stage, locale)}</span>
+                      <span className="chip">{t('popup.level', { level: est.level })}</span>
                     </span>
                   </div>
                   <div className="pet-stage-mood">
@@ -206,7 +220,7 @@ function Popup() {
                       animation={anim}
                       sleeping={est.sleeping}
                       size={136}
-                      title={`${est.name}, your ${characterName(est.characterId)} companion`}
+                      title={t('popup.petTitle', { name: est.name, character: characterName(est.characterId) })}
                     />
                   </div>
                   {flash && <CareBurst burst={{ id: flash.id, action: flash.action }} />}
@@ -216,15 +230,15 @@ function Popup() {
                 <div className="pet-body">
                   {est.stage === 'egg' ? (
                     <div className="egg-box">
-                      <p className="small muted">Your egg is getting cosy and will hatch very soon.</p>
+                      <p className="small muted">{t('popup.eggSoon')}</p>
                       {(() => {
                         const left = (est.hatchAt || 0) - now;
                         const ready = left <= 0;
                         return (
                           <>
-                            <span className="chip chip-gold">{ready ? 'Ready to hatch!' : `Hatching in ${formatCountdown(left)}`}</span>
+                            <span className="chip chip-gold">{ready ? t('popup.readyToHatch') : t('popup.hatchingIn', { time: formatCountdown(left) })}</span>
                             <button className={`btn btn-sm ${ready ? '' : 'btn-secondary'}`} disabled={!ready || busy} onClick={() => void care('hatch')}>
-                              Hatch now
+                              {t('popup.hatchNow')}
                             </button>
                           </>
                         );
@@ -234,23 +248,23 @@ function Popup() {
                     <>
                       <div className="row-between">
                         <span className="small bold" style={{ color: 'var(--lav)' }}>
-                          {moodText(est)}
+                          {moodText(est, t)}
                         </span>
                         <button className="btn btn-ghost btn-sm" style={{ padding: '2px 6px', fontSize: 11 }} onClick={() => void openPanelOnTab('home')}>
-                          Details <ChevronRight size={12} />
+                          {t('popup.details')} <ChevronRight size={12} />
                         </button>
                       </div>
                       <div className="stat-grid">
-                        <StatBar label="Hunger" value={est.stats.hunger} color="#FFB84D" compact />
-                        <StatBar label="Energy" value={est.stats.energy} color="#FFE066" compact />
-                        <StatBar label="Happiness" value={est.stats.happiness} color="#FF8FB8" compact />
-                        <StatBar label="Health" value={est.stats.health} color="#FF7A6B" compact />
+                        <StatBar label={t('popup.stat.hunger')} value={est.stats.hunger} color="#FFB84D" compact />
+                        <StatBar label={t('popup.stat.energy')} value={est.stats.energy} color="#FFE066" compact />
+                        <StatBar label={t('popup.stat.happiness')} value={est.stats.happiness} color="#FF8FB8" compact />
+                        <StatBar label={t('popup.stat.health')} value={est.stats.health} color="#FF7A6B" compact />
                       </div>
                       {warnings.length > 0 && (
                         <div className="row wrap" style={{ gap: 4 }}>
                           {warnings.slice(0, 3).map((w) => (
                             <span key={w.key} className={`chip ${w.severity === 'critical' ? 'chip-danger' : 'chip-gold'}`}>
-                              {warningSentence(est.name, w.key)}
+                              {warningSentence(est.name, w.key, locale)}
                             </span>
                           ))}
                         </div>
@@ -264,30 +278,30 @@ function Popup() {
                 <>
                   {feedOpen && <FoodPicker foods={snap.inventory?.foods || []} characterId={est.characterId} onPick={(food) => void care('feed', { foodId: food.id })} onClose={() => setFeedOpen(false)} />}
                   <div className="action-dock">
-                    <div className="action-dock-title">Quick care</div>
+                    <div className="action-dock-title">{t('popup.quickCare')}</div>
                     <div className="action-grid">
                       <button className="action-btn action-btn-primary" aria-pressed={feedOpen} disabled={busy} onClick={() => setFeedOpen((v) => !v)}>
-                        <PixelGlyph name="food" size={17} accent="#FFB84D" /> Feed
+                        <PixelGlyph name="food" size={17} accent="#FFB84D" /> {t('popup.feed')}
                       </button>
                       <button className="action-btn" disabled={busy} onClick={() => void care('water')}>
-                        <PixelGlyph name="water" size={17} accent="#7FD8FF" /> Water
+                        <PixelGlyph name="water" size={17} accent="#7FD8FF" /> {t('popup.water')}
                       </button>
                       <button className="action-btn" disabled={busy} onClick={() => void care('pet')}>
-                        <PixelGlyph name="heart" size={17} accent="#FF8FB8" /> Pet
+                        <PixelGlyph name="heart" size={17} accent="#FF8FB8" /> {t('popup.pet')}
                       </button>
                       <button className="action-btn" disabled={busy} onClick={() => void care(est.sleeping ? 'wake' : 'sleep')}>
-                        <PixelGlyph name={est.sleeping ? 'sun' : 'moon'} size={17} accent="#C9B8FF" /> {est.sleeping ? 'Wake' : 'Sleep'}
+                        <PixelGlyph name={est.sleeping ? 'sun' : 'moon'} size={17} accent="#C9B8FF" /> {est.sleeping ? t('popup.wake') : t('popup.sleep')}
                       </button>
                       <button className="action-btn" onClick={() => void openPanelOnTab('home')}>
-                        <PixelGlyph name="star" size={17} accent="#FFE066" /> Play
+                        <PixelGlyph name="star" size={17} accent="#FFE066" /> {t('popup.play')}
                       </button>
                       <button className="action-btn" onClick={() => void openPanelOnTab('chat')}>
-                        <PixelGlyph name="chat" size={17} accent="#6FE7C8" /> Chat
+                        <PixelGlyph name="chat" size={17} accent="#6FE7C8" /> {t('popup.chat')}
                       </button>
                     </div>
                     {(est.sick || (snap.inventory?.items || []).some((i) => i.id === 'medicine' && i.quantity > 0)) && (
                       <button className={`btn btn-sm btn-block ${est.sick ? '' : 'btn-secondary'}`} disabled={busy} onClick={() => void care('medicine', { itemId: 'medicine' })}>
-                        <PixelGlyph name="health" size={15} accent="#FF8FB8" /> Give Care Drops {est.sick ? '(sick)' : ''}
+                        <PixelGlyph name="health" size={15} accent="#FF8FB8" /> {est.sick ? t('popup.giveCareDropsSick') : t('popup.giveCareDrops')}
                       </button>
                     )}
                   </div>
@@ -296,18 +310,18 @@ function Popup() {
 
               <div className="footer-row">
                 <button className="btn" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/dashboard' })}>
-                  Open Full Game
+                  {t('popup.openFullGame')}
                 </button>
                 <button className="btn btn-secondary" onClick={() => void openPanelOnTab('home')}>
-                  Side Panel
+                  {t('popup.sidePanel')}
                 </button>
               </div>
               <div className="row-between" style={{ gap: 6 }}>
                 <button className="btn btn-ghost btn-sm" onClick={() => void openPanelOnTab('alerts')}>
-                  <PixelGlyph name="bell" size={14} accent="#FF8FB8" /> Alerts {unread > 0 ? <span className="chip chip-pink" style={{ padding: '0 6px' }}>{unread}</span> : null}
+                  <PixelGlyph name="bell" size={14} accent="#FF8FB8" /> {t('popup.alerts')} {unread > 0 ? <span className="chip chip-pink" style={{ padding: '0 6px' }}>{unread}</span> : null}
                 </button>
-                <span className="tiny faint" title={snap.lastSyncAt ? new Date(snap.lastSyncAt).toLocaleString() : undefined}>
-                  Synced {timeAgo(snap.lastSyncAt, now)}
+                <span className="tiny faint" title={snap.lastSyncAt ? new Date(snap.lastSyncAt).toLocaleString(locale) : undefined}>
+                  {t('popup.synced', { time: timeAgo(snap.lastSyncAt, now, locale) })}
                 </span>
               </div>
             </>
@@ -315,17 +329,17 @@ function Popup() {
 
           <div className="row-between" style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>
             <span className="tiny muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Signed in as {me.user.email}
+              {t('popup.signedInAs', { email: me.user.email })}
             </span>
             <button
               className="btn btn-ghost btn-sm"
               onClick={() => {
                 void sendToBackground({ type: 'LOGOUT' }).then(() => {
-                  push('Signed out. See you soon!', 'info');
+                  push(t('popup.signedOut'), 'info');
                 });
               }}
             >
-              <PixelGlyph name="logout" size={14} /> Sign out
+              <PixelGlyph name="logout" size={14} /> {t('popup.signOut')}
             </button>
           </div>
         </>
@@ -333,29 +347,31 @@ function Popup() {
 
       <ToastHost toasts={toasts} dismiss={dismiss} />
     </div>
+    </I18nProvider>
   );
 }
 
-function moodText(pet: { mood?: string; sleeping?: boolean; sick?: boolean; stage: string }): string {
-  if (pet.sleeping) return 'Fast asleep';
-  if (pet.sick) return 'Not feeling well';
+function moodText(pet: { mood?: string; sleeping?: boolean; sick?: boolean; stage: string }, t: TFunction): string {
+  if (pet.sleeping) return t('popup.mood.fastAsleep');
+  if (pet.sick) return t('popup.mood.notFeelingWell');
   const map: Record<string, string> = {
-    egg: 'Cozy in the egg',
-    ecstatic: 'Over the moon',
-    happy: 'Happy to see you',
-    content: 'Content',
-    neutral: 'Doing okay',
-    sad: 'A little down',
-    hungry: 'Getting hungry',
-    thirsty: 'Thirsty',
-    dirty: 'Needs a bath',
-    sleepy: 'Sleepy',
-    tired: 'Tired',
+    egg: 'popup.mood.egg',
+    ecstatic: 'popup.mood.ecstatic',
+    happy: 'popup.mood.happy',
+    content: 'popup.mood.content',
+    neutral: 'popup.mood.neutral',
+    sad: 'popup.mood.sad',
+    hungry: 'popup.mood.hungry',
+    thirsty: 'popup.mood.thirsty',
+    dirty: 'popup.mood.dirty',
+    sleepy: 'popup.mood.sleepy',
+    tired: 'popup.mood.tired',
   };
-  return map[pet.mood || 'neutral'] || 'Doing okay';
+  return t(map[pet.mood || 'neutral'] || 'popup.mood.neutral');
 }
 
 function FoodPicker({ foods, characterId, onPick, onClose }: { foods: FoodEntry[]; characterId: string; onPick: (food: FoodEntry) => void; onClose: () => void }) {
+  const t = useT();
   const owned = foods.filter((f) => f.quantity > 0);
   const preferred = (() => {
     try {
@@ -366,18 +382,18 @@ function FoodPicker({ foods, characterId, onPick, onClose }: { foods: FoodEntry[
   })();
   owned.sort((a, b) => Number(preferred.includes(b.id)) - Number(preferred.includes(a.id)));
   return (
-    <div className="food-picker" role="group" aria-label="Choose a food">
+    <div className="food-picker" role="group" aria-label={t('popup.food.chooseAria')}>
       <div className="row-between" style={{ padding: '0 2px 2px' }}>
-        <span className="tiny bold muted">Choose a snack from your bag</span>
-        <button className="btn btn-ghost btn-sm" style={{ padding: '0 4px' }} onClick={onClose} aria-label="Close food picker">
+        <span className="tiny bold muted">{t('popup.food.chooseSnack')}</span>
+        <button className="btn btn-ghost btn-sm" style={{ padding: '0 4px' }} onClick={onClose} aria-label={t('popup.food.closeAria')}>
           ×
         </button>
       </div>
       {owned.length === 0 ? (
         <div className="col" style={{ alignItems: 'center', padding: '6px 4px' }}>
-          <span className="small muted">Your food bag is empty.</span>
+          <span className="small muted">{t('popup.food.empty')}</span>
           <button className="btn btn-sm" onClick={() => void sendToBackground({ type: 'OPEN_WEB', path: '/shop' })}>
-            Visit the food shop
+            {t('popup.food.visitShop')}
           </button>
         </div>
       ) : (
@@ -389,11 +405,11 @@ function FoodPicker({ foods, characterId, onPick, onClose }: { foods: FoodEntry[
                 {f.name} <span className="faint">×{f.quantity}</span>
               </div>
               <div className="tiny muted">
-                +{Math.round(f.hunger)} hunger · +{Math.round(f.happiness)} joy{preferred.includes(f.id) ? ' · favorite' : ''}
+                {t('popup.food.stats', { hunger: Math.round(f.hunger), happiness: Math.round(f.happiness) })}{preferred.includes(f.id) ? t('popup.food.favoriteSuffix') : ''}
               </div>
             </div>
             <button className="btn btn-sm" onClick={() => onPick(f)}>
-              Feed
+              {t('popup.food.feed')}
             </button>
           </div>
         ))

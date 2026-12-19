@@ -1,7 +1,7 @@
 // PAWBIT extension service worker (Manifest V3).
 // MV3 workers stop when idle, so every piece of state lives in chrome.storage.local
 // and every wake-up recomputes what it needs from stored timestamps.
-import { dateKeyFor, getActiveEvents } from '@pawbit/engine';
+import { dateKeyFor, getActiveEvents, setEngineLocale } from '@pawbit/engine';
 import {
   ApiError,
   apiCareAction,
@@ -15,7 +15,9 @@ import {
   apiQuests,
   apiRegister,
   errorText,
+  setApiLocale,
 } from '../lib/api';
+import { makeT, normalizeLocale, type Locale } from '../lib/i18n';
 import { estimatePet, moodLabel, stageLabel, warningsFor, characterName } from '../lib/estimate';
 import type { BackgroundMessage, BackgroundResponse } from '../lib/messages';
 import {
@@ -50,6 +52,24 @@ function clientTimezone(): string {
 function tzOf(me: MeData | null): string {
   return me?.profile?.timezone || clientTimezone();
 }
+
+async function currentLocale(): Promise<Locale> {
+  try {
+    const locale = normalizeLocale((await getPrefs()).locale);
+    setEngineLocale(locale);
+    setApiLocale(locale);
+    return locale;
+  } catch {
+    return 'en';
+  }
+}
+
+void getPrefs()
+  .then((p) => {
+    setApiLocale(p.locale);
+    setEngineLocale(p.locale);
+  })
+  .catch(() => undefined);
 
 // ── Alarms ──────────────────────────────────────────────────────────────
 
@@ -114,12 +134,13 @@ async function updateBadge(): Promise<void> {
 async function maybeEventNotification(me: MeData): Promise<void> {
   const prefs = await getPrefs();
   if (!prefs.notif.events) return;
+  const t = makeT(normalizeLocale(prefs.locale));
   try {
     const dateKey = dateKeyFor(Date.now(), tzOf(me));
     const events = getActiveEvents(dateKey);
     if (events.length === 0) return;
     const ev = events[0];
-    await systemNotify(`event:${ev.id}:${dateKey}`, `${ev.name} is here!`, ev.tagline || ev.description || 'A seasonal event is live in PAWBIT.', 20 * HOUR);
+    await systemNotify(`event:${ev.id}:${dateKey}`, t('bg.event.title', { name: ev.name }), ev.tagline || ev.description || t('bg.event.fallback'), 20 * HOUR);
   } catch {
     /* non-critical */
   }
@@ -130,6 +151,7 @@ const SOCIAL_KINDS = new Set(['friend', 'gift', 'social']);
 async function processServerNotifications(list: NotificationEntry[]): Promise<void> {
   try {
     const prefs = await getPrefs();
+    const t = makeT(normalizeLocale(prefs.locale));
     const data = await rawGet(['notifiedServerNotifIds']);
     const seen: number[] = Array.isArray(data.notifiedServerNotifIds) ? data.notifiedServerNotifIds : [];
     const unread = list.filter((n) => !n.readAt && SOCIAL_KINDS.has(n.kind));
@@ -140,8 +162,8 @@ async function processServerNotifications(list: NotificationEntry[]): Promise<vo
     if (!Array.isArray(data.notifiedServerNotifIds)) return;
     if (!prefs.notif.social || fresh.length === 0) return;
     const first = fresh[0];
-    const title = fresh.length === 1 ? first.title : `You have ${fresh.length} new updates from friends`;
-    const body = fresh.length === 1 ? first.body : `${first.title}: ${first.body}`;
+    const title = fresh.length === 1 ? first.title : t('bg.social.many', { count: fresh.length });
+    const body = fresh.length === 1 ? first.body : t('bg.social.combined', { title: first.title, body: first.body });
     await systemNotify(`social:${Math.floor(Date.now() / 60_000)}`, title, body, 5 * 60_000, true);
   } catch {
     /* non-critical */
@@ -189,12 +211,13 @@ async function syncAll(force = false): Promise<{ ok: boolean; error?: string }> 
       await maybeEventNotification(me);
       return { ok: true };
     } catch (err) {
+      const locale = await currentLocale();
       if (err instanceof ApiError && err.status === 401) {
         await clearAuthCache();
         await updateBadge();
-        return { ok: false, error: err.message };
+        return { ok: false, error: errorText(err, locale) };
       }
-      const message = errorText(err);
+      const message = errorText(err, locale);
       await rawSet({ lastSyncError: message });
       return { ok: false, error: message };
     } finally {
@@ -212,7 +235,7 @@ async function setActivePet(petId: string): Promise<BackgroundResponse> {
     await updateBadge();
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: errorText(err), code: err instanceof ApiError ? err.code : 'error' };
+    return { ok: false, error: errorText(err, await currentLocale()), code: err instanceof ApiError ? err.code : 'error' };
   }
 }
 
@@ -220,17 +243,19 @@ async function setActivePet(petId: string): Promise<BackgroundResponse> {
 
 async function doCare(action: string, foodId?: string, itemId?: string): Promise<BackgroundResponse<ActionResponse>> {
   const data = await rawGet(['token', 'activePetId', 'activePet', 'inventory', 'me', 'quests']);
-  if (!data.token) return { ok: false, error: 'Not signed in.', code: 'no_token' };
+  const locale0 = await currentLocale();
+  const t0 = makeT(locale0);
+  if (!data.token) return { ok: false, error: t0('bg.errors.notSignedIn'), code: 'no_token' };
   const detail = data.activePet as PetDetail | null;
   const petId = data.activePetId || detail?.pet?.id;
-  if (!petId) return { ok: false, error: 'No companion yet. Adopt one on the PAWBIT website first.', code: 'no_pet' };
+  if (!petId) return { ok: false, error: t0('bg.errors.noPet'), code: 'no_pet' };
 
   let res: ActionResponse;
   try {
     res = await apiCareAction(petId, action, { foodId, itemId });
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) await updateBadge();
-    return { ok: false, error: errorText(err), code: err instanceof ApiError ? err.code : 'error' };
+    return { ok: false, error: errorText(err, locale0), code: err instanceof ApiError ? err.code : 'error' };
   }
 
   // Update caches from the authoritative server response.
@@ -263,21 +288,43 @@ async function doCare(action: string, foodId?: string, itemId?: string): Promise
 
   if (res.ok) {
     const prefs = await getPrefs();
+    const locale = normalizeLocale(prefs.locale);
+    const t = makeT(locale);
     if (prefs.notif.achievements && res.achievements && res.achievements.length > 0) {
       const seenData = await rawGet(['notifiedAchievements']);
       const seen: string[] = Array.isArray(seenData.notifiedAchievements) ? seenData.notifiedAchievements : [];
       for (const a of res.achievements) {
         if (seen.includes(a.id)) continue;
         seen.push(a.id);
-        await systemNotify(`ach:${a.id}`, 'Achievement unlocked!', `${a.name} (+${a.coins} coins${a.gems ? `, +${a.gems} gems` : ''}, +${a.xp} XP)`, 30 * DAY);
+        await systemNotify(
+          `ach:${a.id}`,
+          t('bg.ach.title'),
+          t('bg.ach.body', {
+            name: a.name,
+            coins: a.coins,
+            gemPart: a.gems ? t('bg.ach.gemPart', { gems: a.gems }) : '',
+            xp: a.xp,
+          }),
+          30 * DAY,
+        );
       }
       await rawSet({ notifiedAchievements: seen.slice(-250) });
     }
     if (prefs.notif.achievements && res.evolvedTo && res.pet) {
-      await systemNotify(`evo:${res.pet.id}:${res.evolvedTo}`, `${res.pet.name} evolved!`, `A new chapter begins: ${stageLabel(res.evolvedTo)}. Open PAWBIT to celebrate.`, 30 * DAY);
+      await systemNotify(
+        `evo:${res.pet.id}:${res.evolvedTo}`,
+        t('bg.evo.title', { name: res.pet.name }),
+        t('bg.evo.body', { stage: stageLabel(res.evolvedTo, locale) }),
+        30 * DAY,
+      );
     }
     if (res.hatched && res.pet) {
-      await systemNotify(`hatch:${res.pet.id}`, `${res.pet.name} hatched!`, `Say hello to your new ${stageLabel(res.pet.stage)} companion.`, 30 * DAY);
+      await systemNotify(
+        `hatch:${res.pet.id}`,
+        t('bg.hatch.title', { name: res.pet.name }),
+        t('bg.hatch.body', { stage: stageLabel(res.pet.stage, locale) }),
+        30 * DAY,
+      );
     }
   }
   await updateBadge();
@@ -289,21 +336,23 @@ async function doCare(action: string, foodId?: string, itemId?: string): Promise
 async function runReminders(now: number): Promise<void> {
   const prefs = await getPrefs();
   if (!prefs.notif.reminders) return;
+  const locale = normalizeLocale(prefs.locale);
+  const t = makeT(locale);
   const data = await rawGet(['token', 'me', 'activePet']);
   if (!data.token || !data.activePet) return;
   const detail = data.activePet as PetDetail;
   const pet = estimatePet(detail.pet, tzOf(data.me as MeData | null));
-  const name = pet.name || 'Your companion';
+  const name = pet.name || t('bg.notify.yourCompanion');
 
   if (pet.stage === 'egg') {
     if (pet.hatchAt && now >= pet.hatchAt) {
-      await systemNotify(`hatch-ready:${pet.id}`, `${name}'s egg is ready to hatch!`, 'Open PAWBIT and welcome your new friend.', 6 * HOUR);
+      await systemNotify(`hatch-ready:${pet.id}`, t('bg.reminder.hatch.title', { name }), t('bg.reminder.hatch.body'), 6 * HOUR);
     }
     return;
   }
   if (pet.sleeping) return;
   if (pet.sick) {
-    await systemNotify(`sick:${pet.id}`, `${name} is not feeling well`, 'A cozy rest and some Care Drops will help. Tap to open PAWBIT.', 8 * HOUR);
+    await systemNotify(`sick:${pet.id}`, t('bg.reminder.sick.title', { name }), t('bg.reminder.sick.body'), 8 * HOUR);
     return;
   }
   const warnings = warningsFor(pet);
@@ -311,21 +360,17 @@ async function runReminders(now: number): Promise<void> {
   const order = ['health', 'hunger', 'thirst', 'energy', 'happiness', 'hygiene'];
   warnings.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
   const top = warnings[0];
-  const lines: Record<string, [string, string]> = {
-    hunger: [`${name} is getting hungry`, 'A little snack would make their day. Tap to open PAWBIT.'],
-    thirst: [`${name} could use some water`, 'A fresh drink will perk them right up. Tap to open PAWBIT.'],
-    happiness: [`${name} misses you`, 'A quick pet, hug or game would cheer them up. Tap to open PAWBIT.'],
-    energy: [`${name} is feeling sleepy`, 'Tuck them in for a nap so they wake up full of energy.'],
-    hygiene: [`${name} could use a little cleanup`, 'A warm bath or a quick brush would feel lovely. Tap to open PAWBIT.'],
-    health: [`${name} needs some care`, 'Rest, good food and medicine will help them recover. Tap to open PAWBIT.'],
-  };
-  const [title, body] = lines[top.key] || [`${name} could use a little care`, 'Tap to open PAWBIT.'];
+  const key = order.includes(top.key) ? top.key : 'default';
+  const title = t(`bg.reminder.${key}.title`, { name });
+  const body = t(`bg.reminder.${key}.body`, { name });
   await systemNotify(`${top.key}:${pet.id}:${top.severity}`, title, body, 6 * HOUR);
 }
 
 async function browserGreeting(): Promise<void> {
   const prefs = await getPrefs();
   if (!prefs.notif.browserGreeting) return;
+  const locale = normalizeLocale(prefs.locale);
+  const t = makeT(locale);
   const data = await rawGet(['token', 'me', 'activePet']);
   if (!data.token || !data.activePet) return;
   const me = data.me as MeData | null;
@@ -333,12 +378,16 @@ async function browserGreeting(): Promise<void> {
   const pet = estimatePet(detail.pet, tzOf(me));
   const tz = tzOf(me);
   const dateKey = dateKeyFor(Date.now(), tz);
-  const name = pet.name || 'Your companion';
+  const name = pet.name || t('bg.notify.yourCompanion');
   const body =
     pet.stage === 'egg'
-      ? 'Your egg is waiting for you. Tap to say hello.'
-      : `${name} the ${characterName(pet.characterId)} is ${moodLabel(pet).toLowerCase()}. Tap to say hello.`;
-  await systemNotify(`greeting:${dateKey}`, `${name} is happy to see you!`, body, 16 * HOUR);
+      ? t('bg.greeting.egg')
+      : t('bg.greeting.body', {
+          name,
+          character: characterName(pet.characterId),
+          mood: moodLabel(pet, locale).toLocaleLowerCase(locale),
+        });
+  await systemNotify(`greeting:${dateKey}`, t('bg.greeting.title', { name }), body, 16 * HOUR);
 }
 
 // ── Overlay injection ───────────────────────────────────────────────────
@@ -407,7 +456,7 @@ async function handleMessage(msg: BackgroundMessage, sender: chrome.runtime.Mess
         await injectOverlayAll();
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: errorText(err), code: err instanceof ApiError ? err.code : 'error' };
+        return { ok: false, error: errorText(err, await currentLocale()), code: err instanceof ApiError ? err.code : 'error' };
       }
     }
     case 'REGISTER': {
@@ -426,7 +475,7 @@ async function handleMessage(msg: BackgroundMessage, sender: chrome.runtime.Mess
         await injectOverlayAll();
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: errorText(err), code: err instanceof ApiError ? err.code : 'error' };
+        return { ok: false, error: errorText(err, await currentLocale()), code: err instanceof ApiError ? err.code : 'error' };
       }
     }
     case 'LOGOUT': {
@@ -439,7 +488,7 @@ async function handleMessage(msg: BackgroundMessage, sender: chrome.runtime.Mess
     }
     case 'SYNC': {
       const res = await syncAll(Boolean(msg.force));
-      return res.ok ? { ok: true } : { ok: false, error: res.error || 'Sync failed' };
+      return res.ok ? { ok: true } : { ok: false, error: res.error || makeT(await currentLocale())('bg.errors.syncFailed') };
     }
     case 'CARE_ACTION': {
       return doCare(msg.action, msg.foodId, msg.itemId);
@@ -477,7 +526,7 @@ async function handleMessage(msg: BackgroundMessage, sender: chrome.runtime.Mess
       return { ok: true };
     }
     default:
-      return { ok: false, error: 'Unknown message type.', code: 'unknown_message' };
+      return { ok: false, error: makeT(await currentLocale())('bg.errors.unknownMessage'), code: 'unknown_message' };
   }
 }
 
@@ -529,7 +578,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
   if (!msg || typeof msg !== 'object' || typeof (msg as { type?: unknown }).type !== 'string') return false;
   handleMessage(msg, sender)
     .then((res) => sendResponse(res))
-    .catch((err) => sendResponse({ ok: false, error: errorText(err) }));
+    .catch(async (err) => sendResponse({ ok: false, error: errorText(err, await currentLocale()) }));
   return true;
 });
 
@@ -564,6 +613,11 @@ chrome.tabs.onActivated.addListener(({ tabId }) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
+  if (changes.prefs) {
+    const next = (changes.prefs.newValue || {}) as { locale?: string };
+    setApiLocale(next.locale);
+    setEngineLocale(next.locale);
+  }
   if (changes.prefs || changes.token || changes.activePet) {
     void injectOverlayAll();
     void updateBadge();

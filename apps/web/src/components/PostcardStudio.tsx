@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getCharacter, renderPet, seasonForDate, type Season, type Stage } from '@pawbit/engine';
 import { api, errorMessage } from '../lib/api';
+import { useApp } from '../lib/store';
 import { Modal, Spinner } from './ui';
 import { HabitatRoom } from './HabitatRoom';
 import { PixelGlyph } from './PixelGlyph';
@@ -10,10 +11,9 @@ type FrameChoice = 'auto' | Season;
 
 const SEASON_META: Record<
   Season,
-  { label: string; wallTop: string; wallBottom: string; floorTop: string; floorBottom: string; accent: string; particle: string }
+  { wallTop: string; wallBottom: string; floorTop: string; floorBottom: string; accent: string; particle: string }
 > = {
   spring: {
-    label: 'Spring',
     wallTop: '#3a2467',
     wallBottom: '#68408a',
     floorTop: '#b87862',
@@ -22,7 +22,6 @@ const SEASON_META: Record<
     particle: '✿',
   },
   summer: {
-    label: 'Summer',
     wallTop: '#12365f',
     wallBottom: '#26689b',
     floorTop: '#d39a62',
@@ -31,7 +30,6 @@ const SEASON_META: Record<
     particle: '✧',
   },
   autumn: {
-    label: 'Autumn',
     wallTop: '#3b1e3d',
     wallBottom: '#6b3a42',
     floorTop: '#b5723f',
@@ -40,7 +38,6 @@ const SEASON_META: Record<
     particle: '❦',
   },
   winter: {
-    label: 'Winter',
     wallTop: '#1c2147',
     wallBottom: '#3d497c',
     floorTop: '#a9b9d8',
@@ -50,10 +47,28 @@ const SEASON_META: Record<
   },
 };
 
-const SEASONS: { id: FrameChoice; label: string }[] = [
-  { id: 'auto', label: 'Auto' },
-  ...(Object.keys(SEASON_META) as Season[]).map((id) => ({ id, label: SEASON_META[id].label })),
-];
+const FRAME_CHOICES: FrameChoice[] = ['auto', 'spring', 'summer', 'autumn', 'winter'];
+
+type T = (key: string, vars?: Record<string, string | number>) => string;
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function speciesLabel(species: string, t: T): string {
+  const key = `adopt.species.${slugify(species)}`;
+  const out = t(key);
+  return out === key ? species : out;
+}
+
+function stageLabel(stage: string, t: T): string {
+  const key = `adopt.stage.${stage}`;
+  const out = t(key);
+  return out === key ? stage : out;
+}
 
 const DEFAULT_HABITAT = {
   wallpaper: 'wall-starlight',
@@ -99,6 +114,7 @@ export default function PostcardStudio({
   initialCaption?: string;
   onShared?: () => void;
 }) {
+  const { t } = useApp();
   const [pets, setPets] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -147,7 +163,8 @@ export default function PostcardStudio({
   const resolvedSeason: Season = frame === 'auto' ? currentSeason : frame;
   const season = SEASON_META[resolvedSeason];
   const text = caption.trim();
-  const previewMessage = text || `Wishing you a cozy day from ${selected?.name || 'your friend'}!`;
+  const previewMessage =
+    text || t('postcard.defaultMessage', { name: selected?.name || t('postcard.yourFriend') });
 
   async function downloadPng() {
     if (!selected || !character || exporting) return;
@@ -159,7 +176,7 @@ export default function PostcardStudio({
       canvas.width = 1200;
       canvas.height = 800;
       const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('This browser cannot create the postcard image.');
+      if (!ctx) throw new Error(t('postcard.error.canvas'));
 
       // Room background
       const wall = ctx.createLinearGradient(0, 0, 0, 560);
@@ -276,7 +293,16 @@ export default function PostcardStudio({
       ctx.fillText(selected.name, 82, 654);
       ctx.fillStyle = 'rgba(201, 184, 255, 0.95)';
       ctx.font = '700 21px "Nunito", sans-serif';
-      const meta = `${character.name} the ${character.species} · ${String(selected.stage).toUpperCase()} · LV ${selected.level}${selected.branch ? ` · ${selected.branch}` : ''}`;
+      const metaVars = {
+        character: character.name,
+        species: speciesLabel(character.species, t),
+        stage: stageLabel(String(selected.stage), t).toUpperCase(),
+        level: selected.level,
+        branch: selected.branch || '',
+      };
+      const meta = selected.branch
+        ? t('postcard.metaBranch', metaVars)
+        : t('postcard.meta', metaVars);
       ctx.fillText(meta, 82, 692);
       ctx.fillStyle = '#f7f2ff';
       ctx.font = '600 25px "Nunito", sans-serif';
@@ -313,7 +339,7 @@ export default function PostcardStudio({
       }
 
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('Could not create the PNG image.');
+      if (!blob) throw new Error(t('postcard.error.png'));
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       const safeName = selected.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'pet';
@@ -323,7 +349,7 @@ export default function PostcardStudio({
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      setMessage('Postcard image downloaded.');
+      setMessage(t('postcard.success.downloaded'));
     } catch (err) {
       setFailure(errorMessage(err));
     } finally {
@@ -338,7 +364,7 @@ export default function PostcardStudio({
     setMessage(null);
     try {
       await api('/social/posts', { body: { caption: caption.trim() || undefined } });
-      setMessage('Postcard shared with your friends!');
+      setMessage(t('postcard.success.shared'));
       onShared?.();
     } catch (err) {
       setFailure(errorMessage(err));
@@ -348,32 +374,32 @@ export default function PostcardStudio({
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Postcard studio" wide>
+    <Modal open={open} onClose={onClose} title={t('postcard.title')} wide>
       {loading && pets.length === 0 ? (
         <div className="py-12 flex flex-col items-center gap-2" role="status">
           <Spinner size={24} />
-          <p className="pw-muted text-sm">Preparing your postcard…</p>
+          <p className="pw-muted text-sm">{t('postcard.loading')}</p>
         </div>
       ) : error && pets.length === 0 ? (
         <div className="pw-card p-5" role="alert">
-          <p className="font-bold">Could not load your companions</p>
+          <p className="font-bold">{t('postcard.loadErrorTitle')}</p>
           <p className="pw-muted text-sm mt-1">{error}</p>
           <button type="button" className="pw-btn pw-btn-secondary pw-btn-sm mt-3" onClick={() => setReloadKey((k) => k + 1)}>
-            Try again
+            {t('postcard.tryAgain')}
           </button>
         </div>
       ) : pets.length === 0 ? (
         <div className="pw-card p-6 text-center">
           <PixelGlyph name="heart" size={30} className="mx-auto mb-2" />
-          <h3 className="font-display font-semibold text-xl">Adopt a companion first</h3>
-          <p className="pw-muted text-sm mt-1">Postcards are made from your own companion and its room. Your first adoption is free.</p>
+          <h3 className="font-display font-semibold text-xl">{t('postcard.emptyTitle')}</h3>
+          <p className="pw-muted text-sm mt-1">{t('postcard.emptySub')}</p>
           <div className="flex flex-wrap justify-center gap-2 mt-4">
-            <Link to="/adopt" className="pw-btn pw-btn-sm" onClick={onClose}>Adopt a companion</Link>
-            <button type="button" className="pw-btn pw-btn-secondary pw-btn-sm" onClick={onClose}>Close</button>
+            <Link to="/adopt" className="pw-btn pw-btn-sm" onClick={onClose}>{t('postcard.emptyCta')}</Link>
+            <button type="button" className="pw-btn pw-btn-secondary pw-btn-sm" onClick={onClose}>{t('postcard.close')}</button>
           </div>
         </div>
       ) : (
-        <div className="grid md:grid-cols-[1.05fr_0.95fr] gap-5 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-[1.05fr_0.95fr] gap-5 items-start">
           {/* Live preview */}
           <div>
             <div className="pw-postcard-preview">
@@ -392,7 +418,7 @@ export default function PostcardStudio({
                   season={resolvedSeason}
                   overlay={
                     <div className="absolute top-2 left-2 z-10 flex gap-1.5">
-                      <span className="pw-chip pw-scene-chip">Postcard · {season.label}</span>
+                      <span className="pw-chip pw-scene-chip">{t('postcard.chip', { season: t(`postcard.season.${resolvedSeason}`) })}</span>
                     </div>
                   }
                 />
@@ -400,31 +426,29 @@ export default function PostcardStudio({
               <div className="p-4" style={{ background: 'var(--surface-2)', borderTop: '2px solid var(--border)' }}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="pw-eyebrow !text-[10px]">A note from {selected.name}</p>
+                    <p className="pw-eyebrow !text-[10px]">{t('postcard.noteFrom', { name: selected.name })}</p>
                     <p className="font-display font-semibold text-xl mt-1 truncate">
-                      {selected.name} the {character?.name}
+                      {t('postcard.petLine', { name: selected.name, character: character?.name || '' })}
                     </p>
                   </div>
                   <PixelGlyph name="paw" size={24} accent="var(--gold)" />
                 </div>
                 <p className="text-sm mt-2 leading-relaxed break-words whitespace-pre-wrap">{previewMessage}</p>
                 <div className="flex flex-wrap items-center gap-2 mt-3 text-[10px] pw-faint">
-                  <span className="pw-chip !text-[10px] capitalize">{selected.stage}</span>
-                  <span className="pw-chip !text-[10px]">Lv {selected.level}</span>
-                  <span className="pw-chip !text-[10px]">{season.label} frame</span>
+                  <span className="pw-chip !text-[10px] capitalize">{stageLabel(String(selected.stage), t)}</span>
+                  <span className="pw-chip !text-[10px]">{t('postcard.level', { level: selected.level })}</span>
+                  <span className="pw-chip !text-[10px]">{t('postcard.frameChip', { season: t(`postcard.season.${resolvedSeason}`) })}</span>
                   <span className="ml-auto font-pixel">PAWBIT</span>
                 </div>
               </div>
             </div>
-            <p className="text-[11px] pw-faint mt-2">
-              Preview uses the live pixel engine. The downloaded image is 1200×800 PNG with the same companion, outfit and seasonal frame.
-            </p>
+            <p className="text-[11px] pw-faint mt-2">{t('postcard.previewNote')}</p>
           </div>
 
           {/* Controls */}
           <div className="space-y-4">
             <div>
-              <label className="pw-label" htmlFor="postcard-pet">Companion</label>
+              <label className="pw-label" htmlFor="postcard-pet">{t('postcard.companion')}</label>
               {pets.length > 1 ? (
                 <select
                   id="postcard-pet"
@@ -446,25 +470,29 @@ export default function PostcardStudio({
             </div>
 
             <div>
-              <p className="pw-label" id="postcard-frame-label">Seasonal frame</p>
+              <p className="pw-label" id="postcard-frame-label">{t('postcard.seasonalFrame')}</p>
               <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="postcard-frame-label">
-                {SEASONS.map((s) => (
+                {FRAME_CHOICES.map((s) => (
                   <button
-                    key={s.id}
+                    key={s}
                     type="button"
-                    className={`pw-btn pw-btn-sm ${frame === s.id ? '' : 'pw-btn-secondary'}`}
-                    aria-pressed={frame === s.id}
-                    onClick={() => setFrame(s.id)}
+                    className={`pw-btn pw-btn-sm ${frame === s ? '' : 'pw-btn-secondary'}`}
+                    aria-pressed={frame === s}
+                    onClick={() => setFrame(s)}
                   >
-                    {s.label}
+                    {t(`postcard.season.${s}`)}
                   </button>
                 ))}
               </div>
-              {frame === 'auto' && <p className="text-[11px] pw-faint mt-1.5">Auto currently uses the {SEASON_META[currentSeason].label} palette.</p>}
+              {frame === 'auto' && (
+                <p className="text-[11px] pw-faint mt-1.5">
+                  {t('postcard.autoPalette', { season: t(`postcard.season.${currentSeason}`) })}
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="pw-label" htmlFor="postcard-message">Message</label>
+              <label className="pw-label" htmlFor="postcard-message">{t('postcard.message')}</label>
               <textarea
                 id="postcard-message"
                 className="pw-textarea"
@@ -472,10 +500,10 @@ export default function PostcardStudio({
                 maxLength={140}
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                placeholder={`Wishing you a cozy day from ${selected?.name || 'my companion'}!`}
+                placeholder={t('postcard.placeholder', { name: selected?.name || t('postcard.myCompanion') })}
               />
               <div className="flex justify-between mt-1 text-[11px] pw-faint">
-                <span>Leave empty for a friendly automatic greeting.</span>
+                <span>{t('postcard.emptyHint')}</span>
                 <span>{caption.length}/140</span>
               </div>
             </div>
@@ -483,11 +511,11 @@ export default function PostcardStudio({
             <div className="flex flex-wrap gap-2">
               <button type="button" className="pw-btn" onClick={() => void downloadPng()} disabled={exporting || !selected}>
                 {exporting ? <Spinner size={15} /> : <PixelGlyph name="star" size={15} />}
-                {exporting ? 'Creating PNG…' : 'Download PNG'}
+                {exporting ? t('postcard.creatingPng') : t('postcard.downloadPng')}
               </button>
               <button type="button" className="pw-btn pw-btn-secondary" onClick={() => void shareToFeed()} disabled={sharing}>
                 {sharing ? <Spinner size={15} /> : <PixelGlyph name="send" size={15} />}
-                {sharing ? 'Sharing…' : 'Share to feed'}
+                {sharing ? t('postcard.sharing') : t('postcard.shareToFeed')}
               </button>
             </div>
 
@@ -501,9 +529,7 @@ export default function PostcardStudio({
                 {failure}
               </p>
             )}
-            <p className="text-[11] pw-faint leading-relaxed">
-              Downloading makes the image only on this device. “Share to feed” posts the message as a friends-only postcard on the Friends page.
-            </p>
+            <p className="text-[11] pw-faint leading-relaxed">{t('postcard.footnote')}</p>
           </div>
         </div>
       )}

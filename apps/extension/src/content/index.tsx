@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EyeOff } from 'lucide-react';
-import type { PetAnimation, StatKey } from '@pawbit/engine';
+import { setEngineLocale, type PetAnimation, type StatKey } from '@pawbit/engine';
+import { makeT, normalizeLocale } from '../lib/i18n';
 import { sendToBackground } from '../lib/messages';
 import { estimatePet, petAnimation, pickSnack, warningsFor } from '../lib/estimate';
 import { PetCanvas } from '../lib/PetCanvas';
@@ -49,13 +50,13 @@ const OVERLAY_CSS = `
 @media (prefers-reduced-motion: reduce) { .bob, .walk, .bubble, .menu { animation: none !important; } }
 `;
 
-const NUDGE_LINES: Record<string, string> = {
-  hunger: 'Psst… I could really use a snack!',
-  thirst: 'A sip of water would be lovely!',
-  happiness: 'Got a minute to play with me?',
-  energy: 'I am feeling a little sleepy…',
-  hygiene: 'I could use a nice bubble bath soon!',
-  health: 'I am not feeling my best…',
+const NUDGE_KEYS: Record<string, string> = {
+  hunger: 'content.nudge.hunger',
+  thirst: 'content.nudge.thirst',
+  happiness: 'content.nudge.happiness',
+  energy: 'content.nudge.energy',
+  hygiene: 'content.nudge.hygiene',
+  health: 'content.nudge.health',
 };
 
 function Overlay() {
@@ -104,6 +105,14 @@ function Overlay() {
   const host = location.hostname;
   const active = !!snap && overlayActive(snap, host);
   const prefs: Prefs | null = snap?.prefs || null;
+  const locale = normalizeLocale(prefs?.locale);
+  setEngineLocale(locale);
+  const t = useMemo(() => makeT(locale), [locale]);
+
+  useEffect(() => {
+    setEngineLocale(locale);
+  }, [locale]);
+
   const size = prefs ? SIZES[prefs.size] : 96;
 
   const detail = snap?.activePet || null;
@@ -147,15 +156,15 @@ function Overlay() {
     const warnings = warningsFor(est);
     if (warnings.length > 0) {
       const top = warnings[0];
-      const line = NUDGE_LINES[top.key as StatKey] || 'I could use a little attention!';
+      const line = t(NUDGE_KEYS[top.key as StatKey] || 'content.nudge.default');
       nudged.current = true;
       showBubble(`${est.name}: ${line}`, 5200);
     } else if (Date.now() - lastFriendly.current > 15 * 60_000) {
       nudged.current = true;
       lastFriendly.current = Date.now();
-      showBubble(`${est.name} is happy to keep you company.`, 3600);
+      showBubble(t('content.nudge.companion', { name: est.name }), 3600);
     }
-  }, [active, prefs?.pageAware, detail, est, menuOpen, bubble, nowTick, showBubble]);
+  }, [active, prefs?.pageAware, detail, est, menuOpen, bubble, nowTick, showBubble, t]);
 
   // Pause animations when the tab is hidden.
   useEffect(() => {
@@ -192,11 +201,11 @@ function Overlay() {
       const res = await sendToBackground<ActionResponse>({ type: 'CARE_ACTION', action, ...extra });
       setBusy(false);
       if (!res.ok || !res.data) {
-        showBubble(res.error || 'I could not reach the PAWBIT server.', 4200);
+        showBubble(res.error || t('content.error.server'), 4200);
         return;
       }
       const data = res.data;
-      showBubble(data.message || (data.ok ? 'Yay!' : 'Maybe later!'), 3600);
+      showBubble(data.message || (data.ok ? t('content.fallback.ok') : t('content.fallback.later')), 3600);
       if (data.ok) {
         if (action === 'feed') flashAnim('eat', 1800);
         else if (action === 'pet' || action === 'hug') flashAnim('love', 2200);
@@ -204,7 +213,7 @@ function Overlay() {
         else flashAnim('happy', 1800);
       }
     },
-    [busy, flashAnim, showBubble],
+    [busy, flashAnim, showBubble, t],
   );
 
   // ── Dragging ────────────────────────────────────────────────────────
@@ -264,21 +273,22 @@ function Overlay() {
   return (
     <div
       ref={wrapRef}
+      lang={locale}
       className={`wrap ${paused ? 'paused' : ''} ${menuOpen ? 'open' : ''}`}
       style={{ right: currentPos.right, bottom: currentPos.bottom, opacity: prefs.opacity }}
       data-pawbit="companion"
     >
       {menuOpen && (
-        <div ref={menuRef} className="menu" role="menu" aria-label={`${est.name} actions`}>
+        <div ref={menuRef} className="menu" role="menu" aria-label={t('content.menu.actions', { name: est.name })}>
           <div className="menu-title">{est.name}</div>
-          <button type="button" role="menuitem" disabled={busy} onClick={() => void act('feed', snack ? { foodId: snack.id } : {})} title={snack ? `Feed ${snack.name}` : 'No snacks in your bag — the server will let you know'}>
-            <PixelGlyph name="food" size={15} accent="#FFB84D" /> {snack ? `Feed ${snack.name.split(' ').slice(-1)[0]}` : 'Feed a snack'}
+          <button type="button" role="menuitem" disabled={busy} onClick={() => void act('feed', snack ? { foodId: snack.id } : {})} title={snack ? t('content.menu.feed', { snack: snack.name }) : t('content.menu.noSnacks')}>
+            <PixelGlyph name="food" size={15} accent="#FFB84D" /> {snack ? t('content.menu.feed', { snack: snack.name.split(' ').slice(-1)[0] }) : t('content.menu.feedSnack')}
           </button>
           <button type="button" role="menuitem" disabled={busy} onClick={() => void act('pet')}>
-            <PixelGlyph name="heart" size={15} accent="#FF8FB8" /> Pet
+            <PixelGlyph name="heart" size={15} accent="#FF8FB8" /> {t('content.menu.pet')}
           </button>
           <button type="button" role="menuitem" disabled={busy} onClick={() => void act('water')}>
-            <PixelGlyph name="water" size={15} accent="#7FD8FF" /> Water
+            <PixelGlyph name="water" size={15} accent="#7FD8FF" /> {t('content.menu.water')}
           </button>
           <button
             type="button"
@@ -288,10 +298,10 @@ function Overlay() {
               void rawSet({ panelTab: 'home' }).then(() => sendToBackground({ type: 'OPEN_SIDE_PANEL' }));
             }}
           >
-            <PixelGlyph name="external" size={15} accent="#C9B8FF" /> Open side panel
+            <PixelGlyph name="external" size={15} accent="#C9B8FF" /> {t('content.menu.openSidePanel')}
           </button>
           <button type="button" role="menuitem" className="danger" onClick={() => void hideOnSite()}>
-            <EyeOff size={13} /> Hide on this site
+            <EyeOff size={13} /> {t('content.menu.hideOnSite')}
           </button>
         </div>
       )}
@@ -303,7 +313,7 @@ function Overlay() {
       <button
         type="button"
         className="pet-btn"
-        aria-label={`${est.name} the ${est.characterId}, your PAWBIT companion. Click for actions, drag to move.`}
+        aria-label={t('content.petAria', { name: est.name, characterId: est.characterId })}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

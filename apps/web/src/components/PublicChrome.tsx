@@ -54,14 +54,14 @@ export function PublicHeader() {
       }}
     >
       <div className="pw-container flex items-center justify-between h-[68px] gap-3">
-        <Link to="/" className="flex items-center gap-2.5 shrink-0" aria-label="PAWBIT home">
+        <Link to="/" className="flex items-center gap-2.5 shrink-0" aria-label={t('pc.homeAria')}>
           <span className="w-9 h-9 rounded-lg grid place-items-center" style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-2))', border: '2px solid var(--pixel-edge)', boxShadow: '2px 2px 0 var(--pixel-shadow)' }}>
             <PixelGlyph name="paw" size={20} accent="#fff" />
           </span>
           <span className="font-pixel text-[16px] tracking-wider">PAWBIT</span>
         </Link>
 
-        <nav className="hidden xl:flex items-center gap-1" aria-label="Landing sections">
+        <nav className="hidden xl:flex items-center gap-1" aria-label={t('pc.sectionsAria')}>
           {SECTION_LINKS.map((l) => (
             <button key={l.href} onClick={() => goSection(l.href)} className="px-3 py-2 rounded-full text-[13px] font-bold pw-muted hover:text-[var(--text)] hover:bg-[var(--surface)] transition-colors">
               {t(l.key)}
@@ -84,7 +84,7 @@ export function PublicHeader() {
               ))}
             </select>
           </div>
-          <button className="pw-icon-btn !w-9 !h-9" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
+          <button className="pw-icon-btn !w-9 !h-9" onClick={toggleTheme} aria-label={theme === 'dark' ? t('pc.toLight') : t('pc.toDark')}>
             {theme === 'dark' ? <PixelGlyph name="sun" size={17} /> : <PixelGlyph name="moon" size={17} />}
           </button>
           {me ? (
@@ -108,7 +108,7 @@ export function PublicHeader() {
             </>
           )}
           <div className="xl:hidden">
-            <button className="pw-icon-btn !w-9 !h-9" onClick={() => setOpen((v) => !v)} aria-label="Toggle navigation menu" aria-expanded={open}>
+            <button className="pw-icon-btn !w-9 !h-9" onClick={() => setOpen((v) => !v)} aria-label={t('pc.toggleMenu')} aria-expanded={open}>
               {open ? <X size={18} /> : <Menu size={18} />}
             </button>
           </div>
@@ -123,6 +123,21 @@ export function PublicHeader() {
                 {t(l.key)}
               </button>
             ))}
+            <div className="col-span-2 flex items-center justify-between gap-3 px-1 pt-2 sm:hidden">
+              <span className="text-xs font-bold pw-muted">{t('common.language')}</span>
+              <select
+                className="pw-select !w-auto !py-1.5 !px-2.5 !pr-7 text-xs"
+                value={locale}
+                onChange={(e) => setLocale(e.target.value as Locale)}
+                aria-label={t('common.language')}
+              >
+                {LOCALES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="col-span-2 flex gap-2 pt-2 border-t mt-1" style={{ borderColor: 'var(--border)' }}>
               {me ? (
                 <Link to="/dashboard" className="pw-btn flex-1">
@@ -153,7 +168,7 @@ export function PublicFooter() {
   return (
     <footer className="border-t pt-14 pb-8" style={{ borderColor: 'var(--border)', background: 'var(--bg-2)' }}>
       <div className="pw-container">
-        <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(4,1fr)]">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-[1.4fr_repeat(4,1fr)]">
           <div>
             <Link to="/" className="flex items-center gap-2.5 mb-3">
               <span className="w-9 h-9 rounded-lg grid place-items-center" style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-2))', border: '2px solid var(--pixel-edge)' }}>
@@ -162,59 +177,59 @@ export function PublicFooter() {
               <span className="font-pixel text-[16px] tracking-wider">PAWBIT</span>
             </Link>
             <p className="pw-muted text-sm max-w-xs">{t('footer.tagline')}</p>
-            <p className="pw-faint text-xs mt-4">Original pixel-art companions, a living simulation engine and an optional Chrome companion. No trackers, no third-party ads.</p>
+            <p className="pw-faint text-xs mt-4">{t('pc.footerDesc')}</p>
           </div>
           <div>
-            <p className="pw-eyebrow mb-3">Product</p>
+            <p className="pw-eyebrow mb-3">{t('pc.product')}</p>
             <div className={col}>
               <Link to="/about" className={link}>{t('footer.about')}</Link>
               <Link to="/#companions" className={link}>{t('footer.companions')}</Link>
               <Link to="/#pricing" className={link}>{t('footer.pricing')}</Link>
-              <Link to="/#extension" className={link}>Chrome Extension</Link>
+              <Link to="/#extension" className={link}>{t('pc.lChromeExt')}</Link>
             </div>
           </div>
           <div>
-            <p className="pw-eyebrow mb-3">Explore</p>
+            <p className="pw-eyebrow mb-3">{t('pc.explore')}</p>
             <div className={col}>
-              <Link to="/#remember" className={link}>AI Companions</Link>
-              <Link to="/#care" className={link}>Care & Mini-games</Link>
-              <Link to="/#world" className={link}>Habitats</Link>
-              <Link to="/#social" className={link}>Friends & Visits</Link>
+              <Link to="/#remember" className={link}>{t('pc.lAiCompanions')}</Link>
+              <Link to="/#care" className={link}>{t('pc.lCareGames')}</Link>
+              <Link to="/#world" className={link}>{t('pc.lHabitats')}</Link>
+              <Link to="/#social" className={link}>{t('pc.lFriendsVisits')}</Link>
             </div>
           </div>
           <div>
-            <p className="pw-eyebrow mb-3">Support</p>
+            <p className="pw-eyebrow mb-3">{t('pc.support')}</p>
             <div className={col}>
               <Link to="/help" className={link}>{t('footer.help')}</Link>
               <Link to="/privacy" className={link}>{t('footer.privacy')}</Link>
               <Link to="/terms" className={link}>{t('footer.terms')}</Link>
-              <Link to="/cookies" className={link}>Cookies</Link>
-              <Link to="/accessibility" className={link}>Accessibility</Link>
+              <Link to="/cookies" className={link}>{t('pc.lCookies')}</Link>
+              <Link to="/accessibility" className={link}>{t('pc.lAccessibility')}</Link>
               <Link to="/contact" className={link}>{t('footer.contact')}</Link>
             </div>
           </div>
           <div>
-            <p className="pw-eyebrow mb-3">Community</p>
+            <p className="pw-eyebrow mb-3">{t('pc.community')}</p>
             <div className={col}>
-              <Link to="/about" className={link}>Community guidelines</Link>
-              <Link to="/help" className={link}>Extension setup</Link>
-              <Link to="/help" className={link}>How AI works</Link>
-              <Link to="/contact" className={link}>Press & feedback</Link>
+              <Link to="/about" className={link}>{t('pc.lGuidelines')}</Link>
+              <Link to="/help" className={link}>{t('pc.lExtSetup')}</Link>
+              <Link to="/help" className={link}>{t('pc.lHowAi')}</Link>
+              <Link to="/contact" className={link}>{t('pc.lPress')}</Link>
             </div>
           </div>
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-12 pt-5 border-t text-xs pw-faint" style={{ borderColor: 'var(--border)' }}>
-          <p>© {new Date().getFullYear()} PAWBIT · operated by Erdal Birinci. {t('footer.rights')}</p>
+          <p>{t('pc.copyright', { year: new Date().getFullYear() })} {t('footer.rights')}</p>
           <p className="flex flex-wrap items-center gap-3">
-            <NavLink to="/privacy" className="hover:text-[var(--text)]">Privacy</NavLink>
+            <NavLink to="/privacy" className="hover:text-[var(--text)]">{t('pc.privacyShort')}</NavLink>
             <span aria-hidden>·</span>
-            <NavLink to="/terms" className="hover:text-[var(--text)]">Terms</NavLink>
+            <NavLink to="/terms" className="hover:text-[var(--text)]">{t('pc.termsShort')}</NavLink>
             <span aria-hidden>·</span>
-            <NavLink to="/cookies" className="hover:text-[var(--text)]">Cookies</NavLink>
+            <NavLink to="/cookies" className="hover:text-[var(--text)]">{t('pc.lCookies')}</NavLink>
             <span aria-hidden>·</span>
-            <NavLink to="/accessibility" className="hover:text-[var(--text)]">Accessibility</NavLink>
+            <NavLink to="/accessibility" className="hover:text-[var(--text)]">{t('pc.lAccessibility')}</NavLink>
             <span aria-hidden>·</span>
-            <NavLink to="/contact" className="hover:text-[var(--text)]">Contact</NavLink>
+            <NavLink to="/contact" className="hover:text-[var(--text)]">{t('pc.contactShort')}</NavLink>
             <span aria-hidden>·</span>
             <a href="mailto:erdalbirinci@gmail.com" className="hover:text-[var(--text)]">erdalbirinci@gmail.com</a>
           </p>

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { GameProps } from '../contract';
+import { useApp } from '../../lib/store';
 import { FloatingText, GameHud, GameIntro, GameOver, stageBg, useBest, useGameFinish, useHeldKeys, useInterval, useKeys, type Palette5 } from '../shared';
 
 const DURATION = 45;
@@ -39,6 +40,7 @@ interface GameState {
 
 export default function CatchBall({ meta, characterName, petName, palette, scoreCap, onScore, onFinish, submitting }: GameProps) {
   const pal = palette as Palette5;
+  const { t } = useApp();
   const [phase, setPhase] = useState<'ready' | 'playing' | 'over'>('ready');
   const [view, setView] = useState({ score: 0, timeLeft: DURATION, balls: [] as Ball[], floats: [] as Float[], misses: 0, combo: 0, caught: 0, basketX: 50 });
   const [best, updateBest] = useBest(meta.id);
@@ -107,7 +109,7 @@ export default function CatchBall({ meta, characterName, petName, palette, score
         } else if (moved.y > 106) {
           s.misses += 1;
           s.combo = 0;
-          s.floats.push({ id: s.nextId++, text: 'Miss!', x: moved.x, y: 90, color: '#FF8FB8', born: s.elapsed });
+          s.floats.push({ id: s.nextId++, text: t('game.catch.miss'), x: moved.x, y: 90, color: '#FF8FB8', born: s.elapsed });
         } else {
           next.push(moved);
         }
@@ -147,11 +149,11 @@ export default function CatchBall({ meta, characterName, petName, palette, score
           scoreCap={scoreCap}
           accent={pal.accent}
           extra={
-            <span className="gm-hud-pill" aria-label="Misses">
+            <span className="gm-hud-pill" aria-label={t('game.catch.misses')}>
               {[0, 1, 2].map((i) => (
                 <span key={i} style={{ width: 9, height: 9, borderRadius: 999, background: i < 3 - view.misses ? pal.accent : 'rgba(255,255,255,0.22)' }} />
               ))}
-              <span style={{ marginLeft: 2 }}>{view.combo >= 2 ? `Combo x${view.combo}` : 'Misses'}</span>
+              <span style={{ marginLeft: 2 }}>{view.combo >= 2 ? t('game.combo', { combo: view.combo }) : t('game.catch.misses')}</span>
             </span>
           }
         />
@@ -163,7 +165,7 @@ export default function CatchBall({ meta, characterName, petName, palette, score
         onPointerMove={onPointer}
         onPointerDown={onPointer}
         role="application"
-        aria-label="Catch the falling balls by moving the basket left and right"
+        aria-label={t('game.catch.stageAria')}
       >
         <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(2px 2px at 15% 20%, rgba(255,255,255,0.5), transparent 60%), radial-gradient(2px 2px at 70% 30%, rgba(255,255,255,0.35), transparent 60%), radial-gradient(1.5px 1.5px at 40% 65%, rgba(255,255,255,0.3), transparent 60%), radial-gradient(2px 2px at 88% 70%, rgba(255,209,102,0.4), transparent 60%)', pointerEvents: 'none' }} />
         <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '17%', background: 'linear-gradient(180deg, rgba(0,0,0,0), rgba(8,5,28,0.55))', borderTop: '2px dashed rgba(255,255,255,0.16)' }} />
@@ -230,12 +232,12 @@ export default function CatchBall({ meta, characterName, petName, palette, score
               <>
                 <span className="gm-key">← →</span>
                 <span className="gm-key">A / D</span>
-                <span className="gm-key">Mouse / Touch</span>
+                <span className="gm-key">{t('game.key.mouse')}</span>
               </>
             }
           >
             <p style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,0.8)' }}>
-              Catch balls in the basket: +6 each, golden balls +14, and a bonus +2 every 4 catches in a row. 3 misses ends the round early.
+              {t('game.catch.intro')}
             </p>
           </GameIntro>
         )}
@@ -249,9 +251,9 @@ export default function CatchBall({ meta, characterName, petName, palette, score
             best={best}
             submitting={submitting}
             onRestart={begin}
-            detail={`You caught ${view.caught} ${view.caught === 1 ? 'treat' : 'treats'} in total.`}
-            note={view.misses >= 3 ? 'Three balls slipped past the basket.' : 'You lasted the whole 45 seconds!'}
-            label={view.misses >= 3 ? 'Three misses' : undefined}
+            detail={t(view.caught === 1 ? 'game.catch.detail.one' : 'game.catch.detail.other', { count: view.caught })}
+            note={view.misses >= 3 ? t('game.catch.noteMisses') : t('game.catch.noteTime')}
+            label={view.misses >= 3 ? t('game.catch.labelMisses') : undefined}
           />
         )}
       </div>
