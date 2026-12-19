@@ -74,6 +74,8 @@ export async function publicRequest<T = any>(apiBase: string, method: string, pa
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
+      // The extension uses bearer tokens only; never send website cookies.
+      credentials: 'omit',
     });
   } catch (err: any) {
     if (err?.name === 'AbortError') throw err;
@@ -120,6 +122,7 @@ export async function apiRequest<T = any>(
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: opts.signal,
+      credentials: 'omit',
     });
   } catch (err: any) {
     if (err?.name === 'AbortError') throw err;
@@ -200,6 +203,7 @@ export async function apiLogout(token: string, apiBase: string): Promise<void> {
         'Content-Type': 'application/json',
       },
       body: '{}',
+      credentials: 'omit',
     });
   } catch {
     /* the local session is cleared regardless */

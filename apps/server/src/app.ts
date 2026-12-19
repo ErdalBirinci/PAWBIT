@@ -111,7 +111,7 @@ export function createApp(env: Env, db: DB): express.Express {
     }),
   );
 
-  app.use(attachSession(db));
+  app.use(attachSession(db, env.allowedOrigins));
   // Resolve request language and localize top-level API messages (errors, success messages, validation notes).
   app.use((req, res, next) => {
     const locale: Locale = requestLocale(req, db);

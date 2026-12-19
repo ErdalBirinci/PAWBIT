@@ -146,15 +146,20 @@ export interface SessionUser {
 }
 
 /** Attach req.userId when a valid bearer token or cookie session exists. Never throws. */
-export function attachSession(db: DB): (req: AuthedRequest, _res: Response, next: NextFunction) => void {
+export function attachSession(db: DB, allowedOrigins: string[] = []): (req: AuthedRequest, _res: Response, next: NextFunction) => void {
   return (req, _res, next) => {
     try {
       const auth = req.headers.authorization || '';
+      const origin = String(req.headers.origin || '');
+      // Extensions are bearer-token clients. Chrome can attach the website cookie from the normal
+      // profile to extension fetches; ignore it unless this exact extension origin is trusted, so an
+      // unpacked extension login is not rejected as a cookie CSRF request.
+      const untrustedExtensionOrigin = origin.startsWith('chrome-extension://') && !allowedOrigins.includes(origin);
       let token: string | null = null;
       if (auth.startsWith('Bearer ')) {
         token = auth.slice(7).trim();
         req.authMethod = 'bearer';
-      } else {
+      } else if (!untrustedExtensionOrigin) {
         const cookies = parseCookies(req.headers.cookie);
         if (cookies[SESSION_COOKIE]) {
           token = cookies[SESSION_COOKIE];

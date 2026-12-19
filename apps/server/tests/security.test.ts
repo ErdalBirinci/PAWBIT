@@ -149,8 +149,7 @@ describe('extension origin trust (CORS and CSRF)', () => {
 
     // CSRF: cookie writes from an arbitrary extension origin or web origin are rejected.
     const otherCsrf = await call(base, 'PATCH', '/api/auth/account/profile', { bio: 'x' }, { Cookie: cookie, Origin: OTHER_EXT });
-    expect(otherCsrf.status).toBe(403);
-    expect(otherCsrf.data.code).toBe('csrf');
+    expect(otherCsrf.status).toBe(401);
     const evilCsrf = await call(base, 'PATCH', '/api/auth/account/profile', { bio: 'x' }, { Cookie: cookie, Origin: 'https://evil.example' });
     expect(evilCsrf.status).toBe(403);
     const ownCsrf = await call(base, 'PATCH', '/api/auth/account/profile', { bio: 'own extension' }, { Cookie: cookie, Origin: OWN_EXT });
@@ -166,8 +165,20 @@ describe('extension origin trust (CORS and CSRF)', () => {
     expect(reg.status).toBe(201);
     const login = await call(base, 'POST', '/api/auth/login', { email: 'u@example.com', password: 'correct-horse-battery' });
     const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+    // An untrusted extension origin gets no cookie auth at all, so the write is unauthenticated.
     const csrf = await call(base, 'PATCH', '/api/auth/account/profile', { bio: 'x' }, { Cookie: cookie, Origin: OWN_EXT });
-    expect(csrf.status).toBe(403);
+    expect(csrf.status).toBe(401);
+
+    // A browser-attached website cookie must not block extension bearer login from an unpacked extension.
+    const extLogin = await call(
+      base,
+      'POST',
+      '/api/auth/login',
+      { email: 'u@example.com', password: 'correct-horse-battery', deviceKind: 'extension' },
+      { Cookie: cookie, Origin: OTHER_EXT },
+    );
+    expect(extLogin.status).toBe(200);
+    expect(extLogin.data.token).toBeTruthy();
   });
 });
 
