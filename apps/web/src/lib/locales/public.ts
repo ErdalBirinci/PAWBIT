@@ -180,6 +180,13 @@ const en: Record<string, string> = {
   'pc.termsShort': 'Terms',
   'pc.contactShort': 'Contact',
   'pc.copyright': '© {year} PAWBIT · operated by Erdal Birinci.',
+  'section.film.eyebrow': 'Launch film',
+  'section.film.title': 'Watch the 120-second PAWBIT film',
+  'section.film.sub': 'A cinematic look at the world of PAWBIT: the companions, the care, the evolution and the browser extension.',
+  'lp.film.meta': '2:00 · 4K UHD · English voiceover (AI voice) · Original music',
+  'lp.film.videoAria': 'PAWBIT 120-second launch film',
+  'lp.film.download': 'Download MP4 (94.5 MB)',
+  'lp.film.credits': 'Credits & licenses',
 };
 
 const fi: Record<string, string> = {
@@ -362,6 +369,13 @@ const fi: Record<string, string> = {
   'pc.termsShort': 'Ehdot',
   'pc.contactShort': 'Yhteys',
   'pc.copyright': '© {year} PAWBIT · ylläpitäjä Erdal Birinci.',
+  'section.film.eyebrow': 'Julkaisufilmi',
+  'section.film.title': 'Katso 120 sekunnin PAWBIT-filmi',
+  'section.film.sub': 'Elokuvallinen katsaus PAWBITin maailmaan: kumppanit, hoito, evoluutio ja selainlaajennus.',
+  'lp.film.meta': '2:00 · 4K UHD · englanninkielinen kertojaääni (tekoälyääni) · alkuperäinen musiikki',
+  'lp.film.videoAria': 'PAWBITin 120 sekunnin julkaisufilmi',
+  'lp.film.download': 'Lataa MP4 (94,5 MB)',
+  'lp.film.credits': 'Tekijät ja lisenssit',
 };
 
 const tr: Record<string, string> = {
@@ -544,6 +558,13 @@ const tr: Record<string, string> = {
   'pc.termsShort': 'Şartlar',
   'pc.contactShort': 'İletişim',
   'pc.copyright': '© {year} PAWBIT · Erdal Birinci tarafından işletilir.',
+  'section.film.eyebrow': 'Tanıtım filmi',
+  'section.film.title': '120 saniyelik PAWBIT filmini izle',
+  'section.film.sub': 'PAWBIT dünyasına sinematik bir bakış: dostlar, bakım, evrim ve tarayıcı uzantısı.',
+  'lp.film.meta': '2:00 · 4K UHD · İngilizce anlatım (yapay zekâ sesi) · Özgün müzik',
+  'lp.film.videoAria': 'PAWBIT 120 saniyelik tanıtım filmi',
+  'lp.film.download': 'MP4 indir (94,5 MB)',
+  'lp.film.credits': 'Künye ve lisanslar',
 };
 
 const de: Record<string, string> = {
@@ -726,6 +747,13 @@ const de: Record<string, string> = {
   'pc.termsShort': 'Bedingungen',
   'pc.contactShort': 'Kontakt',
   'pc.copyright': '© {year} PAWBIT · betrieben von Erdal Birinci.',
+  'section.film.eyebrow': 'Launch-Film',
+  'section.film.title': 'Der 120-Sekunden-Film von PAWBIT',
+  'section.film.sub': 'Ein filmischer Blick auf die Welt von PAWBIT: die Gefährten, die Pflege, die Evolution und die Browser-Erweiterung.',
+  'lp.film.meta': '2:00 · 4K UHD · englische Off-Stimme (KI-Stimme) · Originalmusik',
+  'lp.film.videoAria': 'PAWBIT Launch-Film, 120 Sekunden',
+  'lp.film.download': 'MP4 herunterladen (94,5 MB)',
+  'lp.film.credits': 'Mitwirkende & Lizenzen',
 };
 
 const fr: Record<string, string> = {
@@ -908,6 +936,13 @@ const fr: Record<string, string> = {
   'pc.termsShort': 'Conditions',
   'pc.contactShort': 'Contact',
   'pc.copyright': '© {year} PAWBIT · exploité par Erdal Birinci.',
+  'section.film.eyebrow': 'Film de lancement',
+  'section.film.title': 'Regardez le film PAWBIT de 120 secondes',
+  'section.film.sub': 'Un regard cinématographique sur l’univers de PAWBIT : les compagnons, les soins, l’évolution et l’extension de navigateur.',
+  'lp.film.meta': '2:00 · 4K UHD · voix off anglaise (voix IA) · musique originale',
+  'lp.film.videoAria': 'Film de lancement PAWBIT de 120 secondes',
+  'lp.film.download': 'Télécharger le MP4 (94,5 Mo)',
+  'lp.film.credits': 'Crédits et licences',
 };
 
 const es: Record<string, string> = {
@@ -1090,6 +1125,13 @@ const es: Record<string, string> = {
   'pc.termsShort': 'Términos',
   'pc.contactShort': 'Contacto',
   'pc.copyright': '© {year} PAWBIT · operado por Erdal Birinci.',
+  'section.film.eyebrow': 'Película de lanzamiento',
+  'section.film.title': 'Mira la película de PAWBIT de 120 segundos',
+  'section.film.sub': 'Una mirada cinematográfica al mundo de PAWBIT: los compañeros, los cuidados, la evolución y la extensión del navegador.',
+  'lp.film.meta': '2:00 · 4K UHD · voz en inglés (voz de IA) · música original',
+  'lp.film.videoAria': 'Película de lanzamiento de PAWBIT de 120 segundos',
+  'lp.film.download': 'Descargar MP4 (94,5 MB)',
+  'lp.film.credits': 'Créditos y licencias',
 };
 
 const bundle: LocaleBundle = { en, fi, tr, de, fr, es };

@@ -7,6 +7,8 @@ import {
   Check,
   ChevronDown,
   Chrome,
+  Download,
+  FileText,
   Gamepad2,
   Gift,
   Heart,
@@ -32,6 +34,10 @@ import { PetCanvas } from '../components/PetCanvas';
 import { HabitatRoom } from '../components/HabitatRoom';
 import { LandingHeroScene } from '../components/LandingHeroScene';
 import { Modal, Pill } from '../components/ui';
+
+const FILM_MP4 = `${import.meta.env.BASE_URL}media/pawbit-film-120s.mp4`;
+const FILM_POSTER = `${import.meta.env.BASE_URL}media/pawbit-film-120s-poster.jpg`;
+const FILM_CREDITS = `${import.meta.env.BASE_URL}media/pawbit-film-120s-credits.md`;
 
 const STAGE_KEYS: Record<Stage, string> = { egg: 'lp.stage.egg', baby: 'lp.stage.baby', child: 'lp.stage.child', teen: 'lp.stage.teen', adult: 'lp.stage.adult', legendary: 'lp.stage.legendary' };
 const RARITY_TONE: Record<string, 'default' | 'pink' | 'mint' | 'gold' | 'lav'> = { common: 'default', rare: 'lav', epic: 'pink', legendary: 'gold' };
@@ -517,6 +523,42 @@ export default function Landing() {
             </Link>
           </div>
           <p className="text-center text-xs pw-faint mt-4">{t('lp.extFootnote')}</p>
+        </div>
+      </section>
+
+      {/* ── Launch film ──────────────────────────────────────────── */}
+      <section id="film" className="pw-section scroll-mt-20">
+        <div className="pw-container">
+          <div className="text-center max-w-2xl mx-auto mb-8">
+            <p className="pw-eyebrow mb-3">{t('section.film.eyebrow')}</p>
+            <h2 className="text-3xl md:text-5xl font-semibold">{t('section.film.title')}</h2>
+            <p className="pw-muted mt-4">{t('section.film.sub')}</p>
+          </div>
+          <div className="pw-card p-3 sm:p-4 max-w-5xl mx-auto">
+            <video
+              className="w-full h-auto rounded-2xl block bg-black"
+              controls
+              playsInline
+              preload="metadata"
+              poster={FILM_POSTER}
+              width={3840}
+              height={2160}
+              aria-label={t('lp.film.videoAria')}
+            >
+              <source src={FILM_MP4} type="video/mp4" />
+            </video>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-4 pb-1">
+              <p className="text-xs pw-muted">{t('lp.film.meta')}</p>
+              <div className="flex flex-wrap gap-2">
+                <a href={FILM_MP4} download="pawbit-film-120s.mp4" className="pw-btn pw-btn-sm">
+                  <Download size={15} /> {t('lp.film.download')}
+                </a>
+                <a href={FILM_CREDITS} target="_blank" rel="noreferrer" className="pw-btn pw-btn-secondary pw-btn-sm">
+                  <FileText size={15} /> {t('lp.film.credits')}
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
