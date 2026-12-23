@@ -95,6 +95,8 @@ export default function Membership() {
   const freeEnt = { petSlots: 2, aiDailyLimit: 20, memoryDepth: 6, diaryHistoryDays: 14, voice: false, premiumOutfits: false, premiumHabitats: false, advancedStats: false, exclusiveEvents: false };
   const sub = d.subscription;
   const paymentLink = paymentLinkUrl({ userId: me?.user.id, email: me?.user.email });
+  // Older servers do not send portalAvailable; fall back to the Stripe key and provider check.
+  const portalAvailable = typeof d.portalAvailable === 'boolean' ? d.portalAvailable : Boolean(d.stripeConfigured && sub?.provider === 'stripe');
 
   return (
     <div className="pw-page">
@@ -169,10 +171,12 @@ export default function Membership() {
                   <CreditCard size={15} /> {t('membership.upgradeNoPayments')}
                 </button>
               )
-            ) : (
+            ) : portalAvailable ? (
               <button className="pw-btn pw-btn-secondary w-full" onClick={() => startStripeFlow('portal')} disabled={busy === 'portal'}>
                 {busy === 'portal' ? <Spinner size={15} /> : <CreditCard size={15} />} {t('membership.manageBilling')}
               </button>
+            ) : (
+              <p className="text-xs pw-muted leading-relaxed">{t('membership.portalUnavailable')}</p>
             )}
             {!d.stripeConfigured && !isPremium && (
               <p className="text-xs pw-muted leading-relaxed">

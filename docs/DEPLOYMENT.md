@@ -105,25 +105,38 @@ Pull the new code, `npm install`, `npm run build`, restart the process. Migratio
 
 ## 6. Stripe setup
 
+Two payment paths exist. Server-side Checkout uses `STRIPE_SECRET_KEY` + `STRIPE_PRICE_ID`. When those keys are absent, the Membership upgrade button opens the public Stripe Payment Link (`https://buy.stripe.com/00waEY5IrcHs5p9fSZ1ZS04`, override with the web build variable `VITE_STRIPE_PAYMENT_LINK`). Both paths upgrade the account through the same webhook.
+
 Environment variables:
 
 | Variable | Purpose |
 | --- | --- |
-| `STRIPE_SECRET_KEY` | Secret API key (`sk_live_…` / `sk_test_…`). |
+| `STRIPE_SECRET_KEY` | Secret API key (`sk_live_…` / `sk_test_…`). Needed for server-side Checkout and the billing portal. |
 | `STRIPE_PRICE_ID` | Recurring price id for the Premium plan (`price_…`). |
-| `STRIPE_WEBHOOK_SECRET` | Endpoint signing secret (`whsec_…`). |
+| `STRIPE_WEBHOOK_SECRET` | Endpoint signing secret (`whsec_…`). Enough to upgrade accounts from the Payment Link when `STRIPE_SECRET_KEY` is not set. |
 
-1. Create a recurring product/price in Stripe. Copy its price id to `STRIPE_PRICE_ID`.
-2. Add a webhook endpoint `https://<your-domain>/api/billing/webhook` and subscribe to:
-   - `checkout.session.completed`
-   - `customer.subscription.updated`
-   - `customer.subscription.deleted`
-   - `invoice.payment_failed`
-3. Copy the signing secret to `STRIPE_WEBHOOK_SECRET`. The handler verifies the signature (HMAC-SHA256, 5-minute tolerance) against the raw request body; invalid signatures return 400, missing config returns 503.
-4. Checkout uses `client_reference_id = userId`, `success_url = ${APP_URL}/membership?checkout=success`, `cancel_url = ${APP_URL}/membership?checkout=cancelled`.
-5. The webhook marks the subscription `premium/active` with `current_period_end`; `subscription.updated` with a non-active status or `subscription.deleted` returns the account to Free; `invoice.payment_failed` only notifies the user (pet care is not affected).
-6. Until both `STRIPE_SECRET_KEY` and `STRIPE_PRICE_ID` are set, `GET /api/billing` reports `stripeConfigured: false`, and checkout/portal return 503 `stripe_not_configured`.
-7. Hosted fallback: the web app has a built-in public Stripe Payment Link (`https://buy.stripe.com/00waEY5IrcHs5p9fSZ1ZS04`, override with the web build variable `VITE_STRIPE_PAYMENT_LINK`). When the server has no Stripe keys, the Membership upgrade button opens this link with `client_reference_id=<user id>` and `prefilled_email=<account e-mail>`. Account upgrade still depends on the `checkout.session.completed` webhook above, so subscribe the same webhook endpoint to `checkout.session.completed` events from the Payment Link in Stripe; without it the payment succeeds but the account stays on Free until it is updated manually. The Manage billing portal still needs `STRIPE_SECRET_KEY`.
+### Webhook endpoint
+
+- **Live endpoint URL:** `https://pawbit.alwaysdata.net/api/billing/webhook`. If the API runs on another host, replace only the host; the path is always `/api/billing/webhook`.
+- In the Stripe Dashboard (live mode): **Developers → Workbench → Webhooks → Create an event destination** → **Your account** → payload format **Snapshot** (do not use Thin; the handler reads `event.data.object`) → select the events below → **Webhook endpoint** → enter the URL → create → **Reveal secret** → copy the `whsec_…` value to `STRIPE_WEBHOOK_SECRET` on the API host (alwaysdata) and restart the API. Live and test endpoints have different secrets.
+- Subscribe to:
+  - `checkout.session.completed`
+  - `customer.subscription.updated`
+  - `customer.subscription.deleted`
+  - `invoice.payment_failed`
+- The handler verifies the signature (HMAC-SHA256, 5-minute tolerance) against the raw request body; invalid signatures return 400, a missing `STRIPE_WEBHOOK_SECRET` returns 503 `stripe_not_configured`. Duplicate deliveries are acknowledged without side effects (event ids are stored in `webhook_events`). Stripe sends no cookies, so the CSRF guard does not block the webhook.
+- Quick check: an unsigned POST to the endpoint must return 400 (`Invalid webhook signature timestamp`). A 503 means `STRIPE_WEBHOOK_SECRET` is not set on the server.
+- Recommended Payment Link setting: **After payment → Redirect to your website** → `https://erdalbirinci.github.io/PAWBIT/membership?checkout=success`, so the buyer returns to the Membership page after paying.
+
+### How Payment Link events are processed
+
+- Payment Links use Stripe Checkout, so a completed payment sends `checkout.session.completed`. The Membership upgrade button appends `client_reference_id=<PAWBIT user id>` and `prefilled_email=<account e-mail>` to the link; Stripe copies `client_reference_id` into the Checkout Session, and the webhook reads the PAWBIT user from it. The handler stores the account as `premium`/`active` with provider `stripe`, the Stripe customer id, the subscription id and a period end (a Checkout Session has no `current_period_end`; it falls back to now + 31 days until a subscription event arrives).
+- `checkout.session.completed` from server-side Checkout works the same way (`client_reference_id = userId`, `success_url = ${APP_URL}/membership?checkout=success`, `cancel_url = ${APP_URL}/membership?checkout=cancelled`).
+- `customer.subscription.updated` and `customer.subscription.deleted` find the account by the subscription id or customer id saved at checkout: `active`/`trialing` keeps Premium; any other status (or deletion) returns the account to Free and sends a notification. `invoice.payment_failed` only notifies the user (pet care is not affected).
+- Events without `client_reference_id`, or with an id that matches no user, are acknowledged with 200 but change no account. This happens when someone opens the Payment Link directly instead of using the button on the Membership page; share the link only through the site.
+- Use a **subscription** Payment Link if renewals and cancellations must be tracked. A one-time Payment Link only produces `checkout.session.completed`, so Premium would stay until it is changed manually.
+- The webhook needs only `STRIPE_WEBHOOK_SECRET`. Server-side Checkout and the billing portal still need `STRIPE_SECRET_KEY` (and `STRIPE_PRICE_ID` for checkout). Until both are set, `GET /api/billing` reports `stripeConfigured: false`, and checkout/portal return 503 `stripe_not_configured`.
+- `GET /api/billing` also reports `portalAvailable`. It is `false` when `STRIPE_SECRET_KEY` is missing or the account has no Stripe customer id. In that case the Membership page hides the **Manage billing in Stripe portal** button and shows a short note that points to the Stripe receipt instead, so the portal endpoint is never called in that state.
 
 > A live Stripe checkout was not executed in this build (no credentials). With test keys, run `npm run verify:live` to check account and price access (read-only), then use Stripe test mode and `stripe listen --forward-to http://127.0.0.1:8787/api/billing/webhook` to verify checkout, portal and webhook end to end.
 

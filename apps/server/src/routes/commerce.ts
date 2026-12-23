@@ -235,7 +235,7 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
     const locale = ((req as unknown as { locale?: Locale }).locale) || 'en';
     const bt = (key: string) => notifText(locale, key);
     const userId = req.userId!;
-    const sub = db.prepare('SELECT tier, status, provider, current_period_end, updated_at FROM subscriptions WHERE user_id = ?').get(userId) as Record<string, unknown> | undefined;
+    const sub = db.prepare('SELECT tier, status, provider, provider_customer_id, current_period_end, updated_at FROM subscriptions WHERE user_id = ?').get(userId) as Record<string, unknown> | undefined;
     res.json({
       tier: tierFor(db, userId),
       entitlements: entitlementsFor(db, userId),
@@ -243,6 +243,8 @@ export function commerceRouter({ db, env }: RouteCtx): Router {
         ? { tier: sub.tier, status: sub.status, provider: sub.provider, currentPeriodEnd: sub.current_period_end, updatedAt: sub.updated_at }
         : null,
       stripeConfigured: !!(env.stripeSecretKey && env.stripePriceId),
+      // The billing portal needs the Stripe API key and a saved Stripe customer id.
+      portalAvailable: !!(env.stripeSecretKey && sub?.provider_customer_id),
       devBilling: env.devBilling,
       plans: {
         free: { name: bt('bill.free.name'), price: '0', features: ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7'].map((k) => bt(`bill.free.${k}`)) },
