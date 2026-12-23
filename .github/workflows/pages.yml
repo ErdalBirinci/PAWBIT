@@ -35,6 +35,8 @@ jobs:
           VITE_API_BASE: ${{ vars.VITE_API_BASE }}
           # Optional repository variable: Chrome Web Store listing URL for the one-click Add to Chrome button.
           VITE_CHROME_WEB_STORE_URL: ${{ vars.VITE_CHROME_WEB_STORE_URL }}
+          # Optional repository variable: overrides the built-in Stripe Payment Link for Premium upgrades.
+          VITE_STRIPE_PAYMENT_LINK: ${{ vars.VITE_STRIPE_PAYMENT_LINK }}
         run: npm run build:web
 
       - name: Build Chrome extension package for download

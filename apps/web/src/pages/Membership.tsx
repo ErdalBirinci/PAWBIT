@@ -4,6 +4,7 @@ import { Check, CreditCard, Crown, Info, ShieldCheck, Sparkles, X } from 'lucide
 import { ApiError, api, errorMessage } from '../lib/api';
 import { useApp, useAsync } from '../lib/store';
 import { ErrorBox, PageHeader, PageLoader, Pill, Spinner } from '../components/ui';
+import { paymentLinkUrl } from '../lib/billing';
 
 const ENTITLEMENT_LABELS: { key: string; labelKey: string }[] = [
   { key: 'petSlots', labelKey: 'membership.ent.petSlots' },
@@ -25,7 +26,7 @@ function renderEntitlement(key: string, v: any, t: (key: string, vars?: Record<s
 }
 
 export default function Membership() {
-  const { refresh, toast, t, locale } = useApp();
+  const { refresh, toast, t, locale, me } = useApp();
   const [params, setParams] = useSearchParams();
   const billing = useAsync<any>(() => api('/billing'), []);
   const [busy, setBusy] = useState<string | null>(null);
@@ -93,6 +94,7 @@ export default function Membership() {
   const ent = d.entitlements || {};
   const freeEnt = { petSlots: 2, aiDailyLimit: 20, memoryDepth: 6, diaryHistoryDays: 14, voice: false, premiumOutfits: false, premiumHabitats: false, advancedStats: false, exclusiveEvents: false };
   const sub = d.subscription;
+  const paymentLink = paymentLinkUrl({ userId: me?.user.id, email: me?.user.email });
 
   return (
     <div className="pw-page">
@@ -111,7 +113,7 @@ export default function Membership() {
           <div className="flex-1 text-sm">
             <p className="font-bold">{notice.tone === 'warn' ? t('membership.paymentsUnavailable') : t('membership.checkoutUpdate')}</p>
             <p className="pw-muted mt-0.5 leading-relaxed">{notice.textKey ? t(notice.textKey) : notice.text}</p>
-            <p className="text-[11px] pw-faint mt-1">{d.stripeConfigured ? t('membership.stripeConfigured') : t('membership.stripeNotConfigured')}</p>
+            <p className="text-[11px] pw-faint mt-1">{d.stripeConfigured ? t('membership.stripeConfigured') : paymentLink ? t('membership.paymentLinkStatus') : t('membership.stripeNotConfigured')}</p>
           </div>
           <button className="pw-icon-btn !w-8 !h-8 shrink-0" onClick={clearCheckoutParam} aria-label={t('membership.dismissNotice')}><X size={14} /></button>
         </div>
@@ -154,9 +156,19 @@ export default function Membership() {
           </ul>
           <div className="mt-5 space-y-2 relative">
             {!isPremium ? (
-              <button className="pw-btn pw-btn-gold w-full" onClick={() => startStripeFlow('checkout')} disabled={busy === 'checkout'}>
-                {busy === 'checkout' ? <Spinner size={15} /> : <CreditCard size={15} />} {d.stripeConfigured ? t('membership.upgradeStripe') : t('membership.upgradeNoPayments')}
-              </button>
+              d.stripeConfigured ? (
+                <button className="pw-btn pw-btn-gold w-full" onClick={() => startStripeFlow('checkout')} disabled={busy === 'checkout'}>
+                  {busy === 'checkout' ? <Spinner size={15} /> : <CreditCard size={15} />} {t('membership.upgradeStripe')}
+                </button>
+              ) : paymentLink ? (
+                <a href={paymentLink} className="pw-btn pw-btn-gold w-full">
+                  <CreditCard size={15} /> {t('membership.upgradeStripe')}
+                </a>
+              ) : (
+                <button className="pw-btn pw-btn-gold w-full" disabled>
+                  <CreditCard size={15} /> {t('membership.upgradeNoPayments')}
+                </button>
+              )
             ) : (
               <button className="pw-btn pw-btn-secondary w-full" onClick={() => startStripeFlow('portal')} disabled={busy === 'portal'}>
                 {busy === 'portal' ? <Spinner size={15} /> : <CreditCard size={15} />} {t('membership.manageBilling')}
@@ -164,7 +176,7 @@ export default function Membership() {
             )}
             {!d.stripeConfigured && !isPremium && (
               <p className="text-xs pw-muted leading-relaxed">
-                {t('membership.stripeUnavailable')}
+                {paymentLink ? t('membership.paymentLinkNote') : t('membership.stripeUnavailable')}
               </p>
             )}
             {sub && (

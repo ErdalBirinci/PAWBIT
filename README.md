@@ -118,6 +118,7 @@ Copy `.env.example` to `.env`. Key variables (full comments in the file):
 | `RETENTION_ANALYTICS_DAYS`, `RETENTION_NOTIFICATIONS_DAYS`, `RETENTION_AUDIT_DAYS` | `180`, `365`, `730` | Data-retention schedule enforced by the cleanup job. |
 | `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, `AI_TIMEOUT_MS` | empty / OpenAI URL / `gpt-4o-mini` / `12000` | Optional OpenAI-compatible chat provider. Without a key the local persona engine is used. |
 | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` | empty | Optional Premium billing. Without keys checkout/portal return 503 `stripe_not_configured`. |
+| `VITE_STRIPE_PAYMENT_LINK` (web build) | built-in Stripe Payment Link | Hosted Stripe Payment Link used by the Membership upgrade button when the server has no Stripe keys. Override it to change the link. |
 | `PAWBIT_DEV_BILLING`, `PAWBIT_DEV_LINKS` | off | Explicit opt-ins for local testing: dev tier switch and dev verification/reset links in API responses. Always off in production. |
 | `EXTENSION_ORIGINS` | empty | Comma-separated exact `chrome-extension://<id>` origins trusted for CORS/CSRF (never a wildcard). |
 | `PAWBIT_GROWTH_SPEED` | `1` | Aging/evolution multiplier. |
